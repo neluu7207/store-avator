@@ -1,0 +1,29 @@
+STORE AVATOR — PACHET CLOUDFLARE
+
+Pachetul are Worker-ul, catalogul, interfața de administrare și migrările D1.
+R2 este necesar pentru fotografii și atașamente. Verifică planul și cotele
+contului înainte de activare. Acesta nu este backupul datelor din producție.
+
+Din acest director, cu Node.js și npm:
+  npx wrangler login
+  npx wrangler d1 create store-avator
+  npx wrangler r2 bucket create store-avator
+
+Copiază wrangler.example.jsonc ca wrangler.jsonc și completează database_id
+cu ID-ul D1 afișat. Dacă ai reutilizat resurse, verifică numele din fișier.
+
+  npx wrangler d1 migrations apply store-avator --remote
+  npx wrangler secret put AVATOR_ADMIN_KEY
+  npx wrangler deploy
+
+Folosește o cheie puternică pentru administrare și introdu-o doar în promptul
+Wrangler. În /administrare.html intri cu utilizatorul admin și parola configurată ca secret.
+Cloudflare va afișa URL-ul după deploy. Baza nouă pornește goală.
+Pentru preluarea datelor vechi sunt necesare exporturile D1 și R2 din producție.
+Autentificarea ChatGPT, portalul promotorilor și semnarea prin identitatea
+ChatGPT necesită o integrare de identitate pentru Cloudflare.
+
+Dacă lucrezi din GitHub, extrage directorul public din ZIP-ul livrat și rulează
+node build.mjs. Acesta aplică interfața de login actualizată.
+Pentru publicare din pachetul local complet, rulează node build.mjs înainte de
+npx wrangler deploy. În GitHub, materialele catalogului se transferă separat.

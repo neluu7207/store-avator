@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS shop_products (
+    code TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+);

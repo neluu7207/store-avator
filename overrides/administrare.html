@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="ro">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><title>Administrare magazin | AVATOR</title><meta name="description" content="Panoul AVATOR pentru comenzi și programări.">
+<meta name="theme-color" content="#20231b"><link rel="icon" href="/assets/shop/emblema.webp"><link rel="stylesheet" href="/magazin.css?v=jurnal"><link rel="stylesheet" href="/admin.css?v=setari-private"></head>
+<body class="admin-body admin-console">
+<a class="skip" href="#continut">Mergi la conținut</a>
+<div class="admin-auth">
+ <form id="admin-login" class="panel">
+<img class="admin-login-emblem" src="/assets/shop/emblema.webp" alt="" width="58" height="58"><h1>Administrare AVATOR</h1>
+<p>Intră în contul tău pentru a gestiona magazinul.</p>
+<label for="admin-username">Utilizator</label>
+<input id="admin-username" name="username" required autocomplete="username">
+<label for="access-key">Parolă</label>
+<input id="access-key" name="password" type="password" required autocomplete="current-password">
+<button class="gold" type="submit">Intră în administrare</button></form>
+
+ <p id="login-status" role="status"></p>
+</div>
+<div class="admin-layout" id="admin-workspace" hidden>
+ <aside class="admin-sidebar">
+  <a class="brand" href="#prezentare"><img src="/assets/shop/emblema.webp" alt=""><span>AVATOR<small>ADMINISTRARE MAGAZIN</small></span></a>
+  <button type="button" class="outline admin-menu-toggle" id="admin-menu-toggle" aria-expanded="false" aria-controls="admin-navigation">Meniu</button>
+  <nav id="admin-navigation" aria-label="Pagini de administrare">
+   <div class="admin-nav-group"><span class="admin-nav-label">Activitate</span>
+   <a href="#prezentare"><span class="admin-nav-icon" aria-hidden="true">▦</span>Prezentare</a>
+   <a href="#comenzi"><span class="admin-nav-icon" aria-hidden="true">▤</span>Comenzi</a>
+   <a href="#comanda-manuala"><span class="admin-nav-icon" aria-hidden="true">+</span>Comandă manuală</a>
+   <a class="admin-notify-link" href="#notificari"><span class="admin-nav-icon" aria-hidden="true">◉</span>Notificări <span id="admin-unread" hidden></span></a>
+   </div>
+   <div class="admin-nav-group"><span class="admin-nav-label">Magazin</span>
+   <a href="#produse"><span class="admin-nav-icon" aria-hidden="true">◇</span>Produse și colecții</a>
+   <a href="#articole"><span class="admin-nav-icon" aria-hidden="true">▧</span>Articole</a>
+   </div>
+   <div class="admin-nav-group"><span class="admin-nav-label">Financiar</span>
+   <a href="#facturi"><span class="admin-nav-icon" aria-hidden="true">▤</span>Facturi</a>
+   <a href="#chitante"><span class="admin-nav-icon" aria-hidden="true">▣</span>Chitanțe</a>
+   <a href="#numerotare"><span class="admin-nav-icon" aria-hidden="true">#</span>Serii și numere</a>
+   <a href="#registre"><span class="admin-nav-icon" aria-hidden="true">▥</span>Registre și rapoarte</a>
+   <a href="#raport-comenzi"><span class="admin-nav-icon" aria-hidden="true">▥</span>Rapoarte comenzi</a>
+   <a href="#firma"><span class="admin-nav-icon" aria-hidden="true">▣</span>Date de facturare</a>
+   <a href="#reduceri"><span class="admin-nav-icon" aria-hidden="true">%</span>Coduri de reducere</a>
+   <a href="#promotori"><span class="admin-nav-icon" aria-hidden="true">♧</span>Promotori</a>
+   </div>
+   <div class="admin-nav-group"><span class="admin-nav-label">Configurare</span>
+   <a href="#setari"><span class="admin-nav-icon" aria-hidden="true">⚙</span>Setări</a>
+   </div>
+  </nav>
+  <div class="sidebar-actions">
+   <a class="outline" href="/" target="_blank" rel="noopener">Deschide magazinul</a>
+   <button type="button" class="outline" id="admin-logout">Ieși din administrare</button>
+  </div>
+ </aside>
+ <main id="continut" class="admin-requests">
+  <div class="admin-heading">
+   <h1 id="admin-page-title" tabindex="-1">Administrare</h1>
+   <div class="admin-heading-actions"><a class="outline" href="#comenzi">Vezi comenzile</a><a class="gold" href="#comanda-manuala">Comandă nouă</a></div>
+  </div>
+  <section data-admin-page="prezentare">
+   <div class="admin-welcome">
+    <div><h2>Magazinul AVATOR</h2><p>Urmărește comenzile, solicitările și starea magazinului.</p><a class="gold" href="#setari">Setările magazinului</a></div>
+    <img src="/assets/shop/emblema.webp" alt="" width="188" height="188">
+   </div>
+   <h2 class="admin-section-heading">Situația magazinului</h2>
+   <div id="admin-metrics" class="admin-metrics" aria-live="polite"></div>
+   <h2 class="admin-section-heading">Acces rapid</h2>
+   <div class="admin-shortcuts">
+    <a class="panel" href="#produse"><span class="admin-shortcut-icon" aria-hidden="true">◇</span><strong>Produse și colecții</strong><span>Editează catalogul și fotografiile.</span></a>
+    <a class="panel" href="#facturi"><span class="admin-shortcut-icon" aria-hidden="true">▤</span><strong>Facturi</strong><span>Pregătește facturi și consultă documentele emise.</span></a>
+    <a class="panel" href="#notificari"><span class="admin-shortcut-icon" aria-hidden="true">◉</span><strong>Notificări</strong><span>Vezi solicitările și dovezile primite.</span></a>
+   </div>
+  </section>
+  <section data-admin-page="comenzi" hidden>
+   <div class="panel" id="admin-inbox">
+ <p><a class="gold" href="#comanda-manuala">Comandă manuală nouă</a></p>
+ <button type="button" class="outline" id="admin-order-back" hidden>Înapoi la lista de comenzi și mesaje</button>
+
+ <label>Afișează<select id="admin-inbox-filter"><option value="shop">Comenzi din magazin</option><option value="archive">Arhivă comenzi</option><option value="all">Toate solicitările</option><option value="contact">Mesaje de contact</option></select></label>
+ <div class="fields" id="admin-order-filters">
+  <label>Stadiul comenzii<select id="admin-stage-filter"><option value="">Toate stadiile</option></select></label>
+  <label>Starea plății<select id="admin-payment-filter"><option value="">Toate stările de plată</option></select></label>
+ </div>
+</div>
+
+   <div class="panel" id="order-bulk" hidden>
+    <div class="actions">
+     <label><input id="order-bulk-page" type="checkbox"> Selectează comenzile afișate</label>
+     <button class="outline" type="button" id="order-bulk-archive">Arhivează selecția</button>
+     <button class="gold" type="button" id="order-bulk-delete" hidden>Șterge selecția din arhivă</button>
+    </div>
+    <p id="order-bulk-status" role="status"></p>
+   </div>
+   <p id="admin-status" role="status"></p><div id="admin-list"></div>
+   <div id="admin-actions" class="actions"><button type="button" class="outline" id="admin-refresh">Reîncarcă</button><button type="button" class="outline" id="admin-more" hidden>Următoarele 50</button></div>
+  </section>
+  <section data-admin-page="notificari" hidden>
+   <div class="panel">
+    <div class="fiscal-toolbar">
+     <button type="button" class="outline" id="notifications-refresh">Actualizează</button>
+     <button type="button" class="outline" id="notifications-read-all">Marchează toate ca citite</button>
+     <label><input type="checkbox" id="notifications-unread"> Doar necitite</label>
+    </div>
+    <p class="muted" id="notifications-status" role="status"></p>
+    <div id="notifications-list"></div>
+    <div class="actions">
+     <button type="button" class="outline" id="notifications-prev" hidden>Pagina anterioară</button>
+     <button type="button" class="outline" id="notifications-next" hidden>Pagina următoare</button>
+    </div>
+   </div>
+  </section>
+  <section data-admin-page="comanda-manuala" hidden><div id="admin-manual-order"></div></section>
+  <section data-admin-page="produse" hidden><section class="panel" id="catalog-admin">
+ <div class="fields">
+  <label>Caută produsul<input id="admin-product-search" type="search" placeholder="Cod AVT, nume sau colecție"></label>
+  <label>Produs de editat<select id="admin-product-picker"><option value="">Alege un produs</option></select></label>
+ </div>
+ <button type="button" class="outline" id="admin-product-new">Produs nou</button>
+ <p class="muted" id="admin-product-count" role="status"></p>
+ <div class="admin-product-grid" id="admin-product-grid"></div>
+ <button type="button" class="outline" id="admin-product-more" hidden>Mai multe produse</button>
+ <form id="admin-product-form" hidden>
+  <h2 id="admin-product-title">Produs nou</h2>
+  <div class="fields">
+   <label>Cod AVT<input name="code" required maxlength="10" pattern="[Aa][Vv][Tt]-[0-9]{3,6}" placeholder="AVT-288"></label>
+   <label>Titlu<input name="title" required maxlength="120"></label>
+   <label>Categorie<input name="category" required maxlength="80" list="admin-product-categories"></label>
+   <label>Colecție (opțional)<input name="collection" maxlength="80" list="admin-product-collections"></label>
+   <label>Preț în lei<input name="price" type="number" min="0" max="1000000" step="0.01" placeholder="Gol pentru preț la cerere"></label>
+   <label>Tip produs<select name="type"><option value="physical">Produs fizic</option><option value="digital">Produs digital</option><option value="collage">Colaj cu fotografii încărcate de client</option></select></label>
+  </div>
+  <datalist id="admin-product-categories"></datalist><datalist id="admin-product-collections"></datalist>
+  <div class="photo-editor">
+   <img id="product-photo-preview" alt="Previzualizare produs" hidden>
+   <div>
+    <label>Încarcă poza produsului<input id="product-photo-file" type="file" accept="image/jpeg,image/png,image/webp"></label>
+    <p class="muted">JPG, PNG sau WebP, maximum 8 MB. Imaginea se publică odată cu produsul.</p>
+    <label>Adresă imagine (opțional)<input name="image" maxlength="600" placeholder="https://…"></label>
+   </div>
+  </div>
+  <label>Descriere (opțional)<textarea name="detail" maxlength="500" rows="3"></textarea></label>
+  <div class="actions">
+   <button type="submit" class="gold">Salvează în magazin</button>
+   <button type="button" class="outline" id="admin-product-archive" hidden>Retrage din magazin</button>
+  </div>
+ </form>
+ <p id="admin-product-status" role="status"></p>
+</section></section>
+  <section data-admin-page="articole" hidden><section class="panel" id="portfolio-admin">
+ <div id="post-admin-list"></div>
+ <form id="post-form">
+  <h2 id="post-form-title">Articol nou</h2>
+  <label>Titlu<input name="title" required minlength="2" maxlength="120"></label>
+  <div class="post-photos">
+   <label>Încarcă fotografii de pe calculator<input type="file" id="post-photo-file" accept="image/jpeg,image/png,image/webp" multiple></label>
+   <p class="muted">Până la 8 poze JPG, PNG sau WebP, maximum 8 MB fiecare. Prima poză devine coperta articolului.</p>
+   <div id="post-photo-preview" class="post-photo-preview" aria-label="Fotografii selectate"></div>
+  </div>
+  <details><summary>Adaugă imagine prin link</summary>
+   <label>Link către imagine (folosit dacă nu încarci poze)<input type="url" name="image" maxlength="600" placeholder="https://…"></label>
+  </details>
+  <label>Textul articolului<textarea name="body" required minlength="5" maxlength="3500" rows="8"></textarea></label>
+  <div class="actions">
+   <button class="gold" type="submit" value="publish">Publică articolul</button>
+   <button class="outline" type="submit" value="draft">Salvează ca ciornă</button>
+   <button class="outline" type="button" id="post-new" hidden>Articol nou</button>
+   <button class="outline" type="button" id="post-delete" hidden>Șterge articolul</button>
+  </div>
+ </form>
+ <p id="post-status" role="status"></p>
+</section></section>
+  <section data-admin-page="setari" hidden><form id="shop-state-form" class="panel">
+<h2>Disponibilitatea magazinului</h2>
+<p id="shop-current-state" aria-live="polite"></p>
+<div class="actions"><button type="button" class="outline" id="toggle-store"></button>
+<button type="button" class="outline" id="toggle-orders"></button></div>
+<label>Mesaj pentru magazin închis<textarea name="maintenanceMessage" rows="3" maxlength="1000"></textarea></label>
+<label>Mesaj când comenzile online sunt oprite<textarea name="orderNotice" rows="2" maxlength="1000"></textarea></label>
+<button type="submit" class="gold">Salvează mesajele</button>
+<p id="shop-state-status" role="status"></p></form><section class="panel" id="shop-settings">
+<template id="settings-form-template"><form id="settings-form"><h2>Date comerciale și de plată</h2><label>Denumirea comerciantului<input name="merchant" maxlength="500"></label><label>CUI și număr registru<input name="registration" maxlength="500"></label><label>Sediu<input name="address" maxlength="500"></label><label>E-mail de contact<input name="email" maxlength="500"></label><label>Beneficiar<input name="holder" maxlength="500"></label><label>IBAN<input name="iban" maxlength="500"></label><label>WhatsApp în format internațional<input name="whatsapp" maxlength="500"></label><label>Termeni și condiții<textarea name="terms" rows="4" maxlength="3000"></textarea></label><label>Politica de confidențialitate<textarea name="privacy" rows="4" maxlength="3000"></textarea></label><label>Livrare, retur și reclamații<textarea name="returns" rows="4" maxlength="3000"></textarea></label><button class="gold" type="submit">Salvează setările</button></form></template><p id="settings-status" role="status"></p></section></section>
+  <section data-admin-page="facturi" hidden><div id="invoice-page"></div></section>
+  <section data-admin-page="chitante" hidden><div id="receipt-page"></div></section>
+  <section data-admin-page="numerotare" hidden>
+   <div class="panel"><h2>Numerotare activă</h2><div id="number-config" class="fields"></div><p id="number-config-status" role="status"></p></div>
+   <div class="panel">
+    <h2>Registrul numerelor alocate</h2>
+    <div class="fields"><label>Tip document<select id="number-kind"><option value="">Toate</option></select></label>
+    <label>Serie<select id="number-series"><option value="">Toate</option></select></label></div>
+    <div class="actions"><button type="button" class="outline" id="number-csv">Descarcă CSV</button><button type="button" class="outline" id="number-pdf">Descarcă PDF</button></div>
+    <p id="number-list-status" role="status"></p>
+    <div class="number-table-wrap"><table class="number-table"><thead><tr><th>Tip</th><th>Serie</th><th>Număr</th><th>Dată</th><th>Stare</th><th>Acțiuni</th></tr></thead><tbody id="number-rows"></tbody></table></div>
+    <div class="actions"><button type="button" class="outline" id="number-prev" disabled>Pagina anterioară</button><button type="button" class="outline" id="number-next" disabled>Pagina următoare</button></div>
+   </div>
+  </section>
+  <section data-admin-page="registre" hidden>
+   <div class="panel fiscal-toolbar" id="fiscal-registry-tabs" aria-label="Tip registru">
+    <button class="outline" type="button" data-kind="invoice" aria-pressed="true">Registru facturi</button>
+    <button class="outline" type="button" data-kind="receipt" aria-pressed="false">Registru chitanțe</button>
+   </div>
+   <div id="invoice-registry"></div><div id="receipt-registry" hidden></div>
+  </section>
+  <section data-admin-page="reduceri" hidden>
+   <form class="panel" id="promo-form">
+    <h2 id="promo-heading">Cod nou</h2>
+    <div class="fields">
+     <label>Cod<input name="code" required minlength="2" maxlength="32" autocomplete="off"></label>
+     <label>Reducere (%)<input name="percent" type="number" min="1" max="100" step="1" required></label>
+     <label>Începe la (ora României)<input name="starts" type="datetime-local" required></label>
+     <label>Se încheie la (ora României)<input name="ends" type="datetime-local" required></label>
+     <label>Număr maxim de clienți<input name="limit" type="number" min="1" max="1000000" step="1" required></label>
+    </div>
+    <p class="muted">Codul se aplică o dată per adresă de e-mail. Limita se consumă la finalizarea comenzii.</p>
+    <div class="actions">
+     <button class="gold" type="submit">Salvează codul</button>
+     <button class="outline" type="button" id="promo-generate">Generează cod</button>
+     <button class="outline" type="button" id="promo-new" hidden>Cod nou</button>
+    </div>
+    <p id="promo-form-status" role="status"></p>
+   </form>
+   <section class="panel">
+    <h2>Coduri create</h2>
+    <p id="promo-status" role="status"></p>
+    <div id="promo-list" class="fiscal-list"></div>
+   </section>
+  </section>
+  <section data-admin-page="raport-comenzi" hidden>
+   <div id="order-report"></div>
+  </section>
+  <section data-admin-page="promotori" hidden><div id="partner-admin"></div></section>
+  <section data-admin-page="firma" hidden><div id="fiscal-profile"></div></section>
+ </main>
+</div>
+<script src="/admin-requests.js?v=cloudflare-admin" defer></script>
+<script src="/admin-order-workflow.js?v=panou-avator" defer></script>
+<script src="/vendor/pdf-lib.min.js" defer></script>
+<script src="/fiscal-export.js?v=branding" defer></script>
+<script src="/fiscal-admin.js?v=branding" defer></script>
+<script src="/admin-promotions.js" defer></script>
+<script src="/admin-notifications.js?v=incetari" defer></script>
+<script src="/admin-orders.js?v=publicare" defer></script>
+<script src="/admin-order-email.js?v=istoric" defer></script>
+<script type="module" src="/admin-manual-order.js?v=publicare"></script>
+<script src="/partner-contract.js?v=aprobare" defer></script>
+<script src="/partner-termination.js?v=pdf" defer></script>
+<script src="/admin-partners.js?v=numerotare" defer></script>
+<dialog id="order-email-dialog" aria-labelledby="order-email-title">
+ <div class="drawer">
+  <div class="drawer-head"><h2 id="order-email-title">Trimite documente pe e-mail</h2><button class="outline" type="button" id="order-email-close">Închide</button></div>
+  <form id="order-email-form">
+   <label>Destinatar<input name="recipient" type="email" readonly></label>
+   <label>Subiect<input name="subject" required maxlength="150"></label>
+   <label>Mesaj<textarea name="message" rows="4" required maxlength="4000"></textarea></label>
+   <fieldset id="order-email-docs"><legend>Documente din comandă</legend><div id="order-email-options"></div></fieldset>
+   <label>Adaugă alte fișiere PDF<input id="order-email-files" type="file" accept=".pdf,application/pdf" multiple></label>
+   <p class="muted">Maximum 8 fișiere, 8 MB în total.</p>
+   <div class="actions">
+    <button class="gold" id="order-email-send" type="submit">Trimite e-mailul cu atașamente</button>
+    <button class="outline" id="order-email-eml" type="button">Descarcă e-mailul cu atașamente</button>
+   </div>
+   <p id="order-email-status" role="status"></p>
+  </form>
+ </div>
+</dialog>
+<script src="/admin-number-register.js" defer></script>
+</body></html>
