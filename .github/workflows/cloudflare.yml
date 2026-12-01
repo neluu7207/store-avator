@@ -1,0 +1,49 @@
+name: Publică Store AVATOR
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: store-avator-production
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      AVATOR_D1_DATABASE_ID: ${{ vars.AVATOR_D1_DATABASE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verifică autorizarea și pregătește configurația
+        env:
+          AVATOR_ADMIN_KEY: ${{ secrets.AVATOR_ADMIN_KEY }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Lipsește secretul CLOUDFLARE_API_TOKEN."; exit 1; }
+          test ${#AVATOR_ADMIN_KEY} -ge 16 || { echo "Setează secretul AVATOR_ADMIN_KEY cu minimum 16 caractere."; exit 1; }
+          node --input-type=module -e '
+            import {readFileSync,writeFileSync} from "node:fs";
+            const c=JSON.parse(readFileSync("wrangler.example.jsonc"));
+            const id=process.env.AVATOR_D1_DATABASE_ID;
+            if(!/^[a-f0-9-]{36}$/.test(id))throw Error("Lipsește variabila AVATOR_D1_DATABASE_ID.");
+            c.d1_databases[0].database_id=id;
+            if(!/^[a-f0-9]{32}$/.test(process.env.CLOUDFLARE_ACCOUNT_ID))throw Error("Lipsește variabila CLOUDFLARE_ACCOUNT_ID.");
+            c.account_id=process.env.CLOUDFLARE_ACCOUNT_ID;
+            writeFileSync("wrangler.jsonc",JSON.stringify(c));
+          '
+      - name: Pregătește catalogul
+        run: node fetch-public-assets.mjs
+      - name: Aplică migrările D1
+        run: npx --yes wrangler@4 d1 migrations apply store-avator --remote
+      - name: Publică pe Cloudflare
+        env:
+          AVATOR_ADMIN_KEY: ${{ secrets.AVATOR_ADMIN_KEY }}
+        run: |
+          umask 077
+          secrets_file="$(mktemp)"
+          trap 'rm -f "$secrets_file"' EXIT
+          node -e 'process.stdout.write(JSON.stringify({AVATOR_ADMIN_KEY:process.env.AVATOR_ADMIN_KEY}))' > "$secrets_file"
+          npx --yes wrangler@4 deploy --secrets-file "$secrets_file"
