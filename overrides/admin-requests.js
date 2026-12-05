@@ -113,16 +113,20 @@ function card(row) {
     }
     appendOrderActions(documents,row,message);
     article.append(documents);
+    const printSection=el('section');printSection.className='panel';
+    const printActions=el('div');
+    const printStatus=el('p');printStatus.setAttribute('role','status');
+    printSection.append(el('h3','Colaj cu fotografiile clientului'),printActions,printStatus);
     const files = el('div');
     const loadFiles = el('button', 'Vezi fotografiile și dovada plății');
     loadFiles.type = 'button';
-    loadFiles.className = 'gold';
+    loadFiles.className = 'outline';
+    const attachmentRows=async()=>(await (await settingsApi('GET',null,'/files/'+row.id)).json()).rows;
     loadFiles.addEventListener('click', async () => {
       try {
-        const { rows } = await (await settingsApi('GET', null, '/files/' + row.id)).json();
+        const rows=await attachmentRows();
         files.replaceChildren();
         if (!rows.length) files.append(el('p', 'Comanda nu are atașamente.'));
-        addPrintActions(files,row,rows,message);
         const originals=el('div');originals.className='order-documents';
         if(rows.some(entry=>entry.kind==='photo'))originals.append(el('strong','Fotografii originale'));
         files.append(originals);
@@ -144,7 +148,12 @@ function card(row) {
         }
       } catch (error) { message.textContent = error.message; }
     });
-    if(selectedRequest===row.id)article.append(loadFiles, files);
+    if(selectedRequest===row.id){
+      article.append(printSection,loadFiles,files);
+      printActions.append(el('p','Se încarcă șabloanele…'));
+      attachmentRows().then(rows=>addPrintActions(printActions,row,rows,printStatus))
+        .catch(error=>printActions.replaceChildren(el('p',error.message)));
+    }
   }
   return article;
 }
