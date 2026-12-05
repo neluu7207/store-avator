@@ -25,6 +25,7 @@
    <div class="admin-nav-group"><span class="admin-nav-label">Activitate</span>
    <a href="#prezentare"><span class="admin-nav-icon" aria-hidden="true">▦</span>Prezentare</a>
    <a href="#comenzi"><span class="admin-nav-icon" aria-hidden="true">▤</span>Comenzi</a>
+   <a href="#arhiva"><span class="admin-nav-icon" aria-hidden="true">▣</span>Arhivă comenzi</a>
    <a href="#comanda-manuala"><span class="admin-nav-icon" aria-hidden="true">+</span>Comandă manuală</a>
    <a class="admin-notify-link" href="#notificari"><span class="admin-nav-icon" aria-hidden="true">◉</span>Notificări <span id="admin-unread" hidden></span></a>
    </div>
@@ -68,6 +69,18 @@
     <a class="panel" href="#produse"><span class="admin-shortcut-icon" aria-hidden="true">◇</span><strong>Produse și colecții</strong><span>Editează catalogul și fotografiile.</span></a>
     <a class="panel" href="#facturi"><span class="admin-shortcut-icon" aria-hidden="true">▤</span><strong>Facturi</strong><span>Pregătește facturi și consultă documentele emise.</span></a>
     <a class="panel" href="#notificari"><span class="admin-shortcut-icon" aria-hidden="true">◉</span><strong>Notificări</strong><span>Vezi solicitările și dovezile primite.</span></a>
+   </div>
+  </section>
+  <section data-admin-page="arhiva" hidden>
+   <div class="panel">
+    <h2>Arhiva comenzilor</h2>
+    <p>Descarcă o copie ZIP înainte de ștergerea definitivă.</p>
+    <div class="actions">
+     <button type="button" class="outline" id="archive-all">Arhivează toate comenzile</button>
+     <button type="button" class="outline" id="archive-reset">Resetează numerotarea comenzilor și notelor</button>
+    </div>
+    <p id="archive-status" role="status"></p>
+    <div class="fiscal-list" id="archive-rows"></div>
    </div>
   </section>
   <section data-admin-page="comenzi" hidden>
@@ -230,14 +243,14 @@
   <section data-admin-page="firma" hidden><div id="fiscal-profile"></div></section>
  </main>
 </div>
-<script src="/admin-requests.js?v=colaj-jpg" defer></script>
+<script src="/admin-requests.js?v=arhiva-zip" defer></script>
 <script src="/admin-order-workflow.js?v=panou-avator" defer></script>
 <script src="/vendor/pdf-lib.min.js" defer></script>
-<script src="/fiscal-export.js?v=branding" defer></script>
+<script src="/fiscal-export.js?v=emblema" defer></script>
 <script src="/fiscal-admin.js?v=branding" defer></script>
 <script src="/admin-promotions.js" defer></script>
 <script src="/admin-notifications.js?v=incetari" defer></script>
-<script src="/admin-orders.js?v=colaj-jpg" defer></script>
+<script src="/admin-orders.js?v=arhiva-zip" defer></script>
 <script src="/admin-order-email.js?v=istoric" defer></script>
 <script type="module" src="/admin-manual-order.js?v=publicare"></script>
 <script src="/partner-contract.js?v=aprobare" defer></script>

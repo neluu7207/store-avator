@@ -35,9 +35,10 @@ function appendOrderActions(actions,row,message){
     await orderAdminApi('/arhiva/'+row.id,'PATCH',{archive:!row.archived_at});
     resetAdminInbox();
   }));
-  if(row.archived_at)actions.append(action('Șterge din arhivă',async ()=>{
-    if(!confirm('Ștergi definitiv comanda și atașamentele ei? În rapoarte rămân referințele, data, starea, metoda de livrare și totalul.'))return;
-    await orderAdminApi('/arhiva/'+row.id,'DELETE');
+  if(row.archived_at)actions.append(action('Descarcă ZIP',()=>downloadArchivedOrder(row.id)));
+  if(row.archived_at)actions.append(action('Șterge definitiv',async ()=>{
+    if(!confirm('Ștergi definitiv comanda și atașamentele ei? Facturile și chitanțele emise rămân în registrul fiscal.'))return;
+    await orderAdminApi('/arhiva/'+row.id,'DELETE',{confirm:'DELETE'});
     resetAdminInbox();
   }));
 }
@@ -263,7 +264,7 @@ async function applyOrderBulk(purge){
   if(bulkBusy)return;
   const picked=visibleOrderBoxes().filter(box=>box.checked).map(box=>[box.dataset.orderId,box.dataset.orderLabel]);
   if(!picked.length)return;
-  if(purge&&!confirm('Ștergi definitiv '+picked.length+' comenzi arhivate și toate atașamentele lor? Datele de sinteză rămân în rapoarte.'))return;
+  if(purge&&!confirm('Ștergi definitiv '+picked.length+' comenzi arhivate și toate atașamentele lor? Facturile și chitanțele emise rămân în registrul fiscal.'))return;
   bulkBusy=true;
   const inbox=byId('admin-inbox-filter');
   inbox.disabled=true;
@@ -273,7 +274,7 @@ async function applyOrderBulk(purge){
     for(const [id,label] of picked){
       bulkStatus.textContent=(purge?'Se șterg':'Se arhivează')+' comenzile · '+(done+failures.length+1)+' / '+picked.length;
       try{
-        const result=await orderAdminApi('/arhiva/'+id,purge?'DELETE':'PATCH',purge?undefined:{archive:true});
+        const result=await orderAdminApi('/arhiva/'+id,purge?'DELETE':'PATCH',purge?{confirm:'DELETE'}:{archive:true});
         files+=result.deletedFiles||0;
         bulkOrderIds.delete(id);done++;
       }catch(error){failures.push(label+': '+error.message);}
@@ -287,3 +288,63 @@ async function applyOrderBulk(purge){
 bulkArchive.addEventListener('click',()=>applyOrderBulk(false));
 bulkDelete.addEventListener('click',()=>applyOrderBulk(true));
 document.addEventListener('avator:admin-logout',()=>{bulkOrderIds.clear();bulkStatus.textContent='';});
+
+const archiveRows=byId('archive-rows'),archiveStatus=byId('archive-status');
+const archiveAll=byId('archive-all'),archiveReset=byId('archive-reset');
+async function downloadArchivedOrder(id){
+  const response=await fetch('/api/admin/comenzi/arhiva-zip/'+id,{headers:{'x-avator-admin-key':key}});
+  if(!response.ok)throw Error((await response.json()).error);
+  const name=response.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1]||'AVATOR-comanda.zip';
+  fiscalDownload(await response.blob(),'application/zip',name);
+}
+async function loadArchivedOrders(){
+  try{
+    const data=await orderAdminApi('/arhiva-lista');
+    if(workspace.hidden||activePage!=='arhiva')return;
+    archiveAll.disabled=!data.counts.active;
+    archiveReset.disabled=Boolean(data.counts.total);
+    archiveRows.replaceChildren(...data.rows.map(row=>{
+      const card=el('article');
+      const actions=el('div');actions.className='actions';
+      const download=fiscalButton('Descarcă ZIP',async()=>{
+        download.disabled=true;
+        try{await downloadArchivedOrder(row.id);archiveStatus.textContent='Copia ZIP a fost descărcată.';}
+        catch(error){archiveStatus.textContent=error.message;}
+        finally{download.disabled=false;}
+      },'gold');
+      const remove=fiscalButton('Șterge definitiv',async()=>{
+        if(!confirm('Ștergi definitiv '+row.reference+' și fișierele comenzii? Facturile și chitanțele emise rămân în registrul fiscal.'))return;
+        remove.disabled=true;
+        try{
+          const result=await orderAdminApi('/arhiva/'+row.id,'DELETE',{confirm:'DELETE'});
+          await loadArchivedOrders();
+          archiveStatus.textContent='Comanda a fost eliminată. Fișiere șterse: '+result.deletedFiles+'.';
+        }catch(error){archiveStatus.textContent=error.message;remove.disabled=false;}
+      },'outline');
+      actions.append(download,remove);
+      card.append(el('strong',row.reference+(row.name?' · '+row.name:'')),el('p',reportDate(row.created_at)),actions);
+      return card;
+    }));
+    archiveStatus.textContent=data.rows.length?'Comenzi arhivate afișate: '+data.rows.length+'.':'Arhiva este goală.';
+  }catch(error){archiveStatus.textContent=error.message;}
+}
+archiveAll.onclick=async()=>{
+  if(!confirm('Muți toate comenzile în arhivă?'))return;
+  archiveAll.disabled=true;
+  try{
+    const result=await orderAdminApi('/arhiva-toate','POST');
+    await loadArchivedOrders();
+    archiveStatus.textContent='Comenzi mutate în arhivă: '+result.archived+'.';
+  }catch(error){archiveStatus.textContent=error.message;archiveAll.disabled=false;}
+};
+archiveReset.onclick=async()=>{
+  if(!confirm('Setezi următorul număr pentru comenzi și note la 1?'))return;
+  archiveReset.disabled=true;
+  try{
+    await orderAdminApi('/reset-comenzi','POST');
+    archiveStatus.textContent='Comenzile și notele vor porni de la numărul 1.';
+  }catch(error){archiveStatus.textContent=error.message;}
+  finally{archiveReset.disabled=false;}
+};
+document.addEventListener('avator:admin-page',event=>{if(event.detail==='arhiva')loadArchivedOrders();});
+document.addEventListener('avator:admin-logout',()=>{archiveRows.replaceChildren();archiveStatus.textContent='';});

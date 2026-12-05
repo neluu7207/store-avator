@@ -1,7 +1,7 @@
 const byId = id => document.getElementById(id);
 const login = byId('admin-login'), list = byId('admin-list'), status = byId('admin-status');
 const workspace = byId('admin-workspace'), loginStatus = byId('login-status');
-const headings = {prezentare:'Prezentare',comenzi:'Comenzi și mesaje','comanda-manuala':'Comandă manuală',notificari:'Notificări',produse:'Produse și colecții',articole:'Articole de portofoliu',setari:'Setările magazinului',facturi:'Facturi',chitante:'Chitanțe',firma:'Date de facturare',numerotare:'Serii și numere',registre:'Registre și rapoarte','raport-comenzi':'Rapoarte comenzi și note',reduceri:'Coduri de reducere',promotori:'Promotori'};
+const headings = {prezentare:'Prezentare',comenzi:'Comenzi și mesaje',arhiva:'Arhivă comenzi','comanda-manuala':'Comandă manuală',notificari:'Notificări',produse:'Produse și colecții',articole:'Articole de portofoliu',setari:'Setările magazinului',facturi:'Facturi',chitante:'Chitanțe',firma:'Date de facturare',numerotare:'Serii și numere',registre:'Registre și rapoarte','raport-comenzi':'Rapoarte comenzi și note',reduceri:'Coduri de reducere',promotori:'Promotori'};
 let activePage, selectedRequest, inboxVersion=0;
 
 function showAdminPage(focus = false) {
