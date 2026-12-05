@@ -290,7 +290,50 @@ function drawPrintOrnament(c,space,kind,ink,accent){
   motif(c,kind,x,y,r*.43,accent,ink,-.18);
   c.restore();
 }
+const friendPalettes={
+  rose:['#f0d7d7','#9c5661','#653b49','#fff6f5'], honey:['#f3d9a8','#b28243','#5e472c','#fff7e7'],
+  sage:['#dce4d0','#688675','#365647','#f3f8ed'], berry:['#eed2e0','#ac5878','#692749','#fff0f8'],
+  midnight:['#182439','#c9a774','#f7e9c9','#27334b'], latte:['#e8d7bf','#aa7f56','#69462e','#fff4e4'],
+  lavender:['#e6d9ee','#9075a2','#5a406b','#fcf3ff'], ink:['#242720','#b79454','#f4e3ba','#36392e'],
+  navy:['#cdddea','#5b779c','#30496e','#f1f7fe'], sky:['#d2e8eb','#6499a0','#3d636f','#f3fcfa'],
+  coral:['#f3d8c6','#c87762','#7c4c49','#fff3e7']
+};
+function drawFriendship(c,model,w,h){
+  const [paper,accent,ink,light]=friendPalettes[model.palette];
+  const u=Math.min(w,h), variant=model.variant%6;
+  const gradient=c.createLinearGradient(0,0,w,h);
+  gradient.addColorStop(0,light);gradient.addColorStop(.64,paper);gradient.addColorStop(1,light);
+  c.fillStyle=gradient;c.fillRect(0,0,w,h);
+  drawPrintPaper(c,w,h,accent);
+  c.lineWidth=u*.003;c.strokeStyle=metallic(c,0,0,w,h);
+  c.strokeRect(w*.024,h*.028,w*.952,h*.944);
+  c.strokeStyle=accent;c.lineWidth=u*.001;
+  c.strokeRect(w*.032,h*.039,w*.936,h*.922);
+  const icon=['rings','flowers','stars','botanical','confetti','postcard'][variant];
+  for(const [x,y,angle] of [[.072,.09,-.5],[.928,.09,.5],[.072,.909,2.7],[.928,.909,-2.7]]){
+    motif(c,icon,w*x,h*y,u*.031,accent,ink,angle);
+    motif(c,'lines',w*(x<.5?x+.056:x-.056),h*y,u*.018,ink,accent,angle);
+  }
+  c.save();
+  c.fillStyle=ink;c.textAlign='center';c.textBaseline='middle';
+  c.font='600 '+u*.020+'px system-ui, sans-serif';c.fillText('P R I E T E N I E',w*.5,h*.084,w*.63);
+  c.font='italic '+u*.047+'px Georgia, serif';c.fillText(model.title,w*.5,h*.150,w*.79);c.restore();
+  for(const [index,slot] of model.slots.entries()){
+    const x=slot.x*w,y=slot.y*h,a=slot.w*w,b=slot.h*h;
+    c.save();c.shadowColor='#281e2658';c.shadowBlur=u*.014;c.shadowOffsetY=u*.006;
+    c.fillStyle=light;c.strokeStyle=metallic(c,x,y,a,b);c.lineWidth=u*.013;
+    slotPath(c,x,y,a,b,slot);c.stroke();c.fill();
+    c.shadowColor='transparent';
+    c.strokeStyle=accent;c.lineWidth=u*.0017;slotPath(c,x,y,a,b,slot);c.stroke();
+    if(model.layout==='film'){
+      motif(c,'lines',x+a/2,y+b+u*.026,u*.012,ink,accent,index*.3);
+    }
+    c.restore();
+  }
+  motif(c,icon,w*.5,h*.902,u*.023,accent,ink);
+}
 function drawPrintModel(c,model,w,h){
+  if(model.friendship){drawFriendship(c,model,w,h);return;}
   if(!model.rebuilt){drawArtwork(c,model,w,h);return;}
   const [base,ink,accent,fill,kind]=themes[model.theme];
   const unit=Math.min(w,h);

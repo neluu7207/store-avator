@@ -1,4 +1,4 @@
-import {slotPath,drawPrintModel,catalogueTheme,printStyles} from './order-template-art.js?v=tipar-hd';
+import {slotPath,drawPrintModel,catalogueTheme,printStyles} from './order-template-art.js?v=prietenie';
 
 let catalogPromise;
 const dpi=300;
@@ -11,7 +11,7 @@ const image=src=>new Promise((resolve,reject)=>{
 });
 
 export async function printModels(){
-  catalogPromise??=fetch('/order-templates.json').then(response=>{
+  catalogPromise??=fetch('/order-templates.json?v=prietenie').then(response=>{
     if(!response.ok)throw Error('Șabloanele nu sunt disponibile.');
     return response.json();
   }).then(({models})=>{

@@ -1,3 +1,4 @@
+import {friendshipModels,friendshipProducts} from './friendship.mjs';
 import {mkdir,readFile,writeFile,cp} from 'node:fs/promises';
 const published='https://avator.jammycheetah8.chatgpt.site';
 const manifest=JSON.parse(await readFile('public-assets.json','utf8'));
@@ -10,14 +11,22 @@ async function copy([path,type]){
   if(!response.ok||response.headers.get('content-type')?.split(';')[0]!==type.split(';')[0])throw Error('Resursă indisponibilă: '+path+' ('+response.status+')');
   const bytes=new Uint8Array(await response.arrayBuffer());
   await mkdir(target.slice(0,target.lastIndexOf('/')),{recursive:true});
-  if (path === '/magazin.js' || path.endsWith('.html')) {
+  if(path==='/order-templates.json'){
+    const catalogue=JSON.parse(new TextDecoder().decode(bytes));
+    for(const code of Object.keys(friendshipModels))if(Object.hasOwn(catalogue.models,code))throw Error('Cod de șablon existent: '+code);
+    Object.assign(catalogue.models,friendshipModels);
+    await writeFile(target,JSON.stringify(catalogue));
+  } else if(path==='/shop-catalog.json'){
+    const catalogue=JSON.parse(new TextDecoder().decode(bytes));
+    await writeFile(target,JSON.stringify([...catalogue,...friendshipProducts]));
+  } else if (path === '/magazin.js' || path.endsWith('.html')) {
     const source = new TextDecoder().decode(bytes);
     const updated = source
       .replace('După confirmarea consultantului, achită prin transfer folosind datele de mai jos.', 'Achită prin transfer folosind datele de mai jos, apoi încarcă dovada plății. După achitare, un consultant AVATOR va lua legătura cu tine.')
       .replace('Dovada a fost trimisă și așteaptă verificarea AVATOR.', 'Am primit dovada plății. Un consultant AVATOR va lua legătura cu tine după verificare.')
       .replace('<p>Un consultant va intra în legătură cu dvs. pentru confirmarea comenzii.</p>', '')
       .replace('Documentele comenzii · PDF</a>', 'Deschide datele de plată</a>')
-      .replace(/magazin\.js\?v=[^"]+/g, 'magazin.js?v=tipar-hd');
+      .replace(/magazin\.js\?v=[^"]+/g, 'magazin.js?v=prietenie');
     const withPrintPreviews=path==='/magazin.js'?updated.replace(
       "img.loading='lazy';art.append(img);",
       "img.loading='lazy';art.append(img);if(item.collage) observePrintPreview(img,item.code);"
@@ -38,10 +47,10 @@ function observePrintPreview(img,code){
 }
 async function updatePrintPreview(img,code){
   try{
-    printPreviewModule??=import('/order-print.js?v=tipar-hd');
+    printPreviewModule??=import('/order-print.js?v=prietenie');
     const renderer=await printPreviewModule;
     const model=(await renderer.printModels())[code];
-    if(model&&img.isConnected)img.src=renderer.printPreview(model);
+    if(model&&img.isConnected){img.src=renderer.printPreview(model);img.alt=model.title;}
   }catch{ /* Keep the catalogue thumbnail if the print preview cannot load. */ }
 }
 `):updated;

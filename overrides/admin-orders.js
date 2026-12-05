@@ -55,7 +55,7 @@ async function addPrintActions(files,row,entries,message){
     return;
   }
   try{
-    const print=await import('/order-print.js?v=tipar-hd');
+    const print=await import('/order-print.js?v=prietenie');
     const models=await print.printModels();
     files.replaceChildren();
     for(const [code,group] of groups){
