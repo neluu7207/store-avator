@@ -10,7 +10,18 @@ async function copy([path,type]){
   if(!response.ok||response.headers.get('content-type')?.split(';')[0]!==type.split(';')[0])throw Error('Resursă indisponibilă: '+path+' ('+response.status+')');
   const bytes=new Uint8Array(await response.arrayBuffer());
   await mkdir(target.slice(0,target.lastIndexOf('/')),{recursive:true});
-  await writeFile(target,bytes);
+  if (path === '/magazin.js' || path.endsWith('.html')) {
+    const source = new TextDecoder().decode(bytes);
+    const updated = source
+      .replace('După confirmarea consultantului, achită prin transfer folosind datele de mai jos.', 'Achită prin transfer folosind datele de mai jos, apoi încarcă dovada plății. După achitare, un consultant AVATOR va lua legătura cu tine.')
+      .replace('Dovada a fost trimisă și așteaptă verificarea AVATOR.', 'Am primit dovada plății. Un consultant AVATOR va lua legătura cu tine după verificare.')
+      .replace('<p>Un consultant va intra în legătură cu dvs. pentru confirmarea comenzii.</p>', '')
+      .replace('Documentele comenzii · PDF</a>', 'Deschide datele de plată</a>')
+      .replace(/magazin\.js\?v=[^"]+/g, 'magazin.js?v=plata-consultant');
+    await writeFile(target, updated);
+  } else {
+    await writeFile(target, bytes);
+  }
 }
 for(let offset=0;offset<entries.length;offset+=12)await Promise.all(entries.slice(offset,offset+12).map(copy));
 await cp('overrides','public',{recursive:true});

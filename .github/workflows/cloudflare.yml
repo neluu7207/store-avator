@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/cloudflare.yml'
       - 'worker.mjs'
+      - 'fetch-public-assets.mjs'
       - 'overrides/**'
 permissions:
   contents: read

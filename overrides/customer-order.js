@@ -21,7 +21,7 @@ async function loadPayment(){
     paymentField('status').textContent='AVATOR îți va comunica suma sau detaliile de plată după confirmarea comenzii.';
     return;
   }
-  paymentField('status').textContent='După confirmarea comenzii de către AVATOR, folosește aceste date pentru transfer.';
+  paymentField('status').textContent='Achită prin transfer folosind datele de mai jos. După achitare, un consultant AVATOR va lua legătura cu tine.';
   paymentField('holder').textContent=order.holder;
   paymentField('iban').textContent=order.iban;
   paymentField('total').textContent=new Intl.NumberFormat('ro-RO',{style:'currency',currency:'RON'}).format(order.total/100);
