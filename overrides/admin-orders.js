@@ -55,7 +55,7 @@ async function addPrintActions(files,row,entries,message){
     return;
   }
   try{
-    const print=await import('/order-print.js?v=colaj-jpg');
+    const print=await import('/order-print.js?v=tipar-hd');
     const models=await print.printModels();
     files.replaceChildren();
     for(const [code,group] of groups){
@@ -66,6 +66,7 @@ async function addPrintActions(files,row,entries,message){
       }
       const actions=el('div');actions.className='actions order-documents';
       for(const [format,label,type] of [
+        ['png','Descarcă PNG fără pierderi','image/png'],
         ['jpg','Descarcă colajul JPG','image/jpeg'],
         ['pdf','Descarcă colajul PDF pentru tipar','application/pdf']
       ]){
@@ -82,10 +83,11 @@ async function addPrintActions(files,row,entries,message){
             fiscalDownload(result.bytes,type,reference+'-'+code+'-colaj.'+format);
             message.textContent='Colaj generat · '+model.size.map(mm=>mm/10).join(' × ')+' cm · '+
               result.used+' fotografii în '+result.slots+' cadre.'+
-              (group.length>result.used?' Celelalte fotografii sunt disponibile la originale.':'');
+              (group.length>result.used?' Celelalte fotografii sunt disponibile la originale.':'')+
+              (result.lowResolution.length?' Rezoluție originală sub 300 DPI: '+result.lowResolution.map(photo=>'foto '+photo.number+' ('+photo.dpi+' DPI)').join(', ')+'.':'');
           }catch(error){message.textContent=error.message;}
           finally{for(const control of actions.querySelectorAll('button'))control.disabled=false;}
-        },format==='jpg'?'gold':'outline');
+        },format==='png'?'gold':'outline');
         actions.append(button);
       }
       files.append(actions);

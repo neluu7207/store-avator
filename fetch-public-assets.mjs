@@ -17,8 +17,35 @@ async function copy([path,type]){
       .replace('Dovada a fost trimisă și așteaptă verificarea AVATOR.', 'Am primit dovada plății. Un consultant AVATOR va lua legătura cu tine după verificare.')
       .replace('<p>Un consultant va intra în legătură cu dvs. pentru confirmarea comenzii.</p>', '')
       .replace('Documentele comenzii · PDF</a>', 'Deschide datele de plată</a>')
-      .replace(/magazin\.js\?v=[^"]+/g, 'magazin.js?v=plata-consultant');
-    await writeFile(target, updated);
+      .replace(/magazin\.js\?v=[^"]+/g, 'magazin.js?v=tipar-hd');
+    const withPrintPreviews=path==='/magazin.js'?updated.replace(
+      "img.loading='lazy';art.append(img);",
+      "img.loading='lazy';art.append(img);if(item.collage) observePrintPreview(img,item.code);"
+    ).replace(/^/,`
+let printPreviewModule;
+const previewCodes=new WeakMap();
+const previewObserver='IntersectionObserver' in window?new IntersectionObserver(entries=>{
+  for(const entry of entries){
+    if(!entry.isIntersecting)continue;
+    previewObserver.unobserve(entry.target);
+    updatePrintPreview(entry.target,previewCodes.get(entry.target));
+  }
+},{rootMargin:'160px'}):null;
+function observePrintPreview(img,code){
+  previewCodes.set(img,code);
+  if(previewObserver)previewObserver.observe(img);
+  else updatePrintPreview(img,code);
+}
+async function updatePrintPreview(img,code){
+  try{
+    printPreviewModule??=import('/order-print.js?v=tipar-hd');
+    const renderer=await printPreviewModule;
+    const model=(await renderer.printModels())[code];
+    if(model&&img.isConnected)img.src=renderer.printPreview(model);
+  }catch{ /* Keep the catalogue thumbnail if the print preview cannot load. */ }
+}
+`):updated;
+    await writeFile(target,withPrintPreviews);
   } else {
     await writeFile(target, bytes);
   }

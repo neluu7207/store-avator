@@ -1,4 +1,4 @@
-import {outline,drawArtwork,textures} from './order-template-art.js';
+import {slotPath,drawPrintModel,catalogueTheme,printStyles} from './order-template-art.js?v=tipar-hd';
 
 let catalogPromise;
 const dpi=300;
@@ -6,7 +6,7 @@ const pixels=mm=>Math.round(mm*dpi/25.4);
 const image=src=>new Promise((resolve,reject)=>{
   const element=new Image();
   element.onload=()=>resolve(element);
-  element.onerror=()=>reject(Error('O imagine nu s-a putut încărca.'));
+  element.onerror=()=>reject(Error('O fotografie nu s-a putut încărca.'));
   element.src=src;
 });
 
@@ -14,54 +14,97 @@ export async function printModels(){
   catalogPromise??=fetch('/order-templates.json').then(response=>{
     if(!response.ok)throw Error('Șabloanele nu sunt disponibile.');
     return response.json();
-  }).then(async data=>{
-    await Promise.all(Object.entries(data.textures).map(async ([name,path])=>textures.set(name,await image('/'+path))));
-    return data.models;
+  }).then(({models})=>{
+    for(const [code,[collection,contours]] of Object.entries(printStyles)){
+      const source=models[code];
+      if(!source)continue;
+      models[code]={...source,rebuilt:true,variant:Number(code.split('-').at(-1)),theme:catalogueTheme(collection,source.title),
+        slots:source.slots.map(({mask,pin,...slot},i)=>({...slot,
+          contour:contours[i]?Array.from(atob(contours[i]),byte=>byte.charCodeAt(0)/255):null}))};
+    }
+    return models;
   }).catch(error=>{catalogPromise=undefined;throw error;});
   return catalogPromise;
 }
 
-export async function renderPrint(model,photos,format='pdf') {
+function makeCanvas(model,width,height){
   const output=document.createElement('canvas');
-  output.width=pixels(model.size[0]);output.height=pixels(model.size[1]);
-  const context=output.getContext('2d');
+  output.width=width;output.height=height;
+  const context=output.getContext('2d',{alpha:false});
   context.imageSmoothingQuality='high';
-  const w=output.width,h=output.height;
-  if(model.image)context.drawImage(await image('/'+model.image),0,0,w,h);
-  else drawArtwork(context,model,w,h);
-  for(const [index,slot] of model.slots.entries()){
-    if(!photos[index])break;
-    const url=URL.createObjectURL(photos[index]);
-    try{
-      const picture=await image(url);
-      const canvas=document.createElement('canvas');
-      canvas.width=Math.max(1,Math.round(slot.w*w));canvas.height=Math.max(1,Math.round(slot.h*h));
-      const target=canvas.getContext('2d');
-      target.imageSmoothingQuality='high';
-      const scale=Math.max(canvas.width/picture.width,canvas.height/picture.height);
-      const pw=picture.width*scale,ph=picture.height*scale;
-      target.drawImage(picture,(canvas.width-pw)/2,(canvas.height-ph)/2,pw,ph);
-      if(slot.mask){
-        target.globalCompositeOperation='destination-in';
-        target.drawImage(await image(slot.mask),0,0,canvas.width,canvas.height);
-      }
-      context.save();
-      const x=slot.x*w,y=slot.y*h;
-      if(slot.shape&&slot.shape!=='square'){outline(context,x,y,slot.w*w,slot.h*h,slot.shape);context.clip();}
-      context.drawImage(canvas,x,y,slot.w*w,slot.h*h);
-      context.restore();
-      canvas.width=1;
-    }finally{URL.revokeObjectURL(url);}
-  }
-  const blob=await new Promise(resolve=>output.toBlob(resolve,'image/jpeg',.98));
+  drawPrintModel(context,model,width,height);
+  return {output,context};
+}
+
+export function printPreview(model){
+  const height=Math.round(440*model.size[1]/model.size[0]);
+  const {output}=makeCanvas(model,440,height);
+  const preview=output.toDataURL('image/webp',.94);
   output.width=1;
-  if(!blob)throw Error('Colajul nu a putut fi generat.');
-  const used=Math.min(model.slots.length,photos.length),slots=model.slots.length;
-  if(format==='jpg')return {bytes:blob,used,slots};
-  const doc=await PDFLib.PDFDocument.create();
-  const size=model.size.map(mm=>mm*72/25.4);
-  const page=doc.addPage(size);
-  const jpeg=await doc.embedJpg(await blob.arrayBuffer());
-  page.drawImage(jpeg,{x:0,y:0,width:size[0],height:size[1]});
-  return {bytes:await doc.save(),used,slots};
+  return preview;
+}
+
+async function jpegDensity(blob){
+  const bytes=new Uint8Array(await blob.arrayBuffer());
+  const jfif=Uint8Array.of(0xff,0xe0,0,16,74,70,73,70,0,1,1,1,1,44,1,44,0,0);
+  if(bytes[2]===0xff&&bytes[3]===0xe0&&bytes[6]===74&&bytes[7]===70&&bytes[8]===73&&bytes[9]===70){
+    bytes.set([1,1,44,1,44],13);
+    return new Blob([bytes],{type:'image/jpeg'});
+  }
+  return new Blob([bytes.subarray(0,2),jfif,bytes.subarray(2)],{type:'image/jpeg'});
+}
+
+async function pngDensity(blob){
+  const bytes=new Uint8Array(await blob.arrayBuffer()), view=new DataView(bytes.buffer);
+  const chunk=new Uint8Array(21), fields=new DataView(chunk.buffer);
+  fields.setUint32(0,9);chunk.set([112,72,89,115],4);
+  fields.setUint32(8,Math.round(dpi/.0254));fields.setUint32(12,Math.round(dpi/.0254));chunk[16]=1;
+  let crc=0xffffffff;
+  for(const byte of chunk.subarray(4,17)){
+    crc^=byte;
+    for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+  }
+  fields.setUint32(17,(crc^0xffffffff)>>>0);
+  const parts=[bytes.subarray(0,33),chunk];
+  for(let offset=33;offset<bytes.length;){
+    const end=offset+12+view.getUint32(offset);
+    if(view.getUint32(offset+4)!==0x70485973)parts.push(bytes.subarray(offset,end));
+    offset=end;
+  }
+  return new Blob(parts,{type:'image/png'});
+}
+
+export async function renderPrint(model,photos,format='pdf') {
+  const w=pixels(model.size[0]),h=pixels(model.size[1]);
+  const {output,context}=makeCanvas(model,w,h);
+  const lowResolution=[];
+  try{
+    for(const [index,slot] of model.slots.entries()){
+      if(!photos[index])break;
+      const url=URL.createObjectURL(photos[index]);
+      try{
+        const picture=await image(url);
+        const x=slot.x*w,y=slot.y*h,a=slot.w*w,b=slot.h*h;
+        const scale=Math.max(a/picture.width,b/picture.height);
+        if(scale>1.01)lowResolution.push({number:index+1,dpi:Math.floor(dpi/scale)});
+        const pw=picture.width*scale,ph=picture.height*scale;
+        context.save();
+        slotPath(context,x,y,a,b,slot);context.clip();
+        context.drawImage(picture,x+(a-pw)/2,y+(b-ph)/2,pw,ph);
+        context.restore();
+      }finally{URL.revokeObjectURL(url);}
+    }
+    const jpeg=format==='jpg';
+    const blob=await new Promise(resolve=>output.toBlob(resolve,jpeg?'image/jpeg':'image/png',jpeg?1:undefined));
+    if(!blob)throw Error('Colajul nu a putut fi generat.');
+    const result={used:Math.min(model.slots.length,photos.length),slots:model.slots.length,lowResolution};
+    if(jpeg)return {...result,bytes:await jpegDensity(blob)};
+    if(format==='png')return {...result,bytes:await pngDensity(blob)};
+    const doc=await PDFLib.PDFDocument.create();
+    const [width,height]=model.size.map(mm=>mm*72/25.4);
+    const page=doc.addPage([width,height]);
+    const picture=await doc.embedPng(await blob.arrayBuffer());
+    page.drawImage(picture,{x:0,y:0,width,height});
+    return {...result,bytes:await doc.save()};
+  }finally{output.width=1;}
 }
