@@ -74,13 +74,19 @@
   <section data-admin-page="arhiva" hidden>
    <div class="panel">
     <h2>Arhiva comenzilor</h2>
-    <p>Descarcă o copie ZIP înainte de ștergerea definitivă.</p>
+    <label>Afișează<select id="archive-view"><option value="archived">Comenzi arhivate</option><option value="active">Comenzi de arhivat</option></select></label>
+    <label><input type="checkbox" id="archive-select-page"> Selectează toate comenzile afișate</label>
+    <div class="actions">
+     <button type="button" class="gold" id="archive-selected" hidden disabled>Arhivează selecția și descarcă ZIP</button>
+     <button type="button" class="gold" id="archive-selected-zip" disabled>Descarcă selecția într-un ZIP</button>
+    </div>
     <div class="actions">
      <button type="button" class="outline" id="archive-all">Arhivează toate comenzile</button>
      <button type="button" class="outline" id="archive-reset">Resetează numerotarea comenzilor și notelor</button>
     </div>
     <p id="archive-status" role="status"></p>
     <div class="fiscal-list" id="archive-rows"></div>
+    <div class="actions"><button type="button" class="outline" id="archive-prev" disabled>Pagina anterioară</button><button type="button" class="outline" id="archive-next" disabled>Pagina următoare</button></div>
    </div>
   </section>
   <section data-admin-page="comenzi" hidden>
@@ -250,7 +256,7 @@
 <script src="/fiscal-admin.js?v=branding" defer></script>
 <script src="/admin-promotions.js" defer></script>
 <script src="/admin-notifications.js?v=incetari" defer></script>
-<script src="/admin-orders.js?v=arhiva-zip" defer></script>
+<script src="/admin-orders.js?v=arhiva-selectie" defer></script>
 <script src="/admin-order-email.js?v=istoric" defer></script>
 <script type="module" src="/admin-manual-order.js?v=publicare"></script>
 <script src="/partner-contract.js?v=aprobare" defer></script>

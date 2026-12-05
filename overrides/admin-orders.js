@@ -291,6 +291,64 @@ document.addEventListener('avator:admin-logout',()=>{bulkOrderIds.clear();bulkSt
 
 const archiveRows=byId('archive-rows'),archiveStatus=byId('archive-status');
 const archiveAll=byId('archive-all'),archiveReset=byId('archive-reset');
+const archiveView=byId('archive-view'),archiveSelectPage=byId('archive-select-page');
+const archiveSelected=byId('archive-selected'),archiveSelectedZip=byId('archive-selected-zip');
+const archivePrev=byId('archive-prev'),archiveNext=byId('archive-next');
+let archiveOffset=0, archiveLoadSequence=0, archiveBusy=false;
+const archiveChecks=()=>[...archiveRows.querySelectorAll('input[type="checkbox"]')];
+function updateArchiveSelection(){
+  const checks=archiveChecks(), count=checks.filter(input=>input.checked).length;
+  archiveSelectPage.checked=Boolean(count)&&count===checks.length;
+  archiveSelectPage.indeterminate=count>0&&count<checks.length;
+  archiveSelectPage.disabled=archiveBusy||!checks.length;
+  archiveSelected.hidden=archiveView.value!=='active';
+  archiveSelected.disabled=archiveSelectedZip.disabled=archiveBusy||!count;
+  archiveSelected.textContent='Arhivează și descarcă ZIP'+(count?' ('+count+')':'');
+  archiveSelectedZip.textContent='Descarcă selecția într-un ZIP'+(count?' ('+count+')':'');
+}
+archiveSelectPage.onchange=()=>{
+  for(const input of archiveChecks())input.checked=archiveSelectPage.checked;
+  updateArchiveSelection();
+};
+archiveView.onchange=()=>{archiveOffset=0;loadArchivedOrders();};
+archivePrev.onclick=()=>{archiveOffset=Math.max(0,archiveOffset-50);loadArchivedOrders();};
+archiveNext.onclick=()=>{archiveOffset+=50;loadArchivedOrders();};
+async function downloadArchiveSelection(archive){
+  if(archiveBusy)return;
+  const ids=archiveChecks().filter(input=>input.checked).map(input=>input.value);
+  if(!ids.length)return;
+  archiveBusy=true;
+  const controls=[archiveView,archivePrev,archiveNext,archiveAll,archiveReset,...archiveChecks()];
+  const enabled=controls.filter(control=>!control.disabled);
+  for(const control of enabled)control.disabled=true;
+  updateArchiveSelection();
+  archiveStatus.textContent='Se pregătește arhiva ZIP…';
+  let downloaded=false, archived=false;
+  try{
+    const response=await fetch('/api/admin/comenzi/arhiva-zip-selectie',{
+      method:'POST',headers:{'x-avator-admin-key':key,'content-type':'application/json'},body:JSON.stringify({ids})
+    });
+    if(!response.ok)throw Error((await response.json()).error);
+    const blob=await response.blob();
+    if(workspace.hidden)return;
+    fiscalDownload(blob,'application/zip','AVATOR-comenzi.zip');
+    downloaded=true;
+    if(archive){
+      const result=await orderAdminApi('/arhiva-selectie','POST',{ids});
+      archived=true;
+      archiveOffset=0;
+      await loadArchivedOrders();
+      archiveStatus.textContent='ZIP descărcat. Comenzi mutate în arhivă: '+result.archived+'.';
+    }else archiveStatus.textContent='ZIP descărcat · '+ids.length+' comenzi.';
+  }catch(error){archiveStatus.textContent=(downloaded?'ZIP descărcat. Arhivarea a eșuat. ':'')+error.message;}
+  finally{
+    archiveBusy=false;
+    for(const control of enabled)if(control===archiveView||!archived)control.disabled=false;
+    updateArchiveSelection();
+  }
+}
+archiveSelected.onclick=()=>downloadArchiveSelection(true);
+archiveSelectedZip.onclick=()=>downloadArchiveSelection(false);
 async function downloadArchivedOrder(id){
   const response=await fetch('/api/admin/comenzi/arhiva-zip/'+id,{headers:{'x-avator-admin-key':key}});
   if(!response.ok)throw Error((await response.json()).error);
@@ -298,9 +356,12 @@ async function downloadArchivedOrder(id){
   fiscalDownload(await response.blob(),'application/zip',name);
 }
 async function loadArchivedOrders(){
+  const sequence=++archiveLoadSequence, view=archiveView.value;
   try{
-    const data=await orderAdminApi('/arhiva-lista');
-    if(workspace.hidden||activePage!=='arhiva')return;
+    const data=await orderAdminApi('/arhiva-lista?'+new URLSearchParams({view,offset:archiveOffset}));
+    if(workspace.hidden||activePage!=='arhiva'||sequence!==archiveLoadSequence)return;
+    archivePrev.disabled=archiveOffset===0;
+    archiveNext.disabled=!data.more;
     archiveAll.disabled=!data.counts.active;
     archiveReset.disabled=Boolean(data.counts.total);
     archiveRows.replaceChildren(...data.rows.map(row=>{
@@ -321,11 +382,17 @@ async function loadArchivedOrders(){
           archiveStatus.textContent='Comanda a fost eliminată. Fișiere șterse: '+result.deletedFiles+'.';
         }catch(error){archiveStatus.textContent=error.message;remove.disabled=false;}
       },'outline');
-      actions.append(download,remove);
-      card.append(el('strong',row.reference+(row.name?' · '+row.name:'')),el('p',reportDate(row.created_at)),actions);
+      if(row.archived_at)actions.append(download,remove);
+      const label=el('label',row.reference+(row.name?' · '+row.name:''));
+      const checkbox=el('input');checkbox.type='checkbox';checkbox.value=row.id;
+      checkbox.onchange=updateArchiveSelection;
+      label.prepend(checkbox);
+      card.append(label,el('p',reportDate(row.created_at)),actions);
       return card;
     }));
-    archiveStatus.textContent=data.rows.length?'Comenzi arhivate afișate: '+data.rows.length+'.':'Arhiva este goală.';
+    updateArchiveSelection();
+    archiveStatus.textContent=data.rows.length?'Comenzi afișate: '+data.rows.length+'.':
+      view==='active'?'Nu sunt comenzi de arhivat.':'Arhiva este goală.';
   }catch(error){archiveStatus.textContent=error.message;}
 }
 archiveAll.onclick=async()=>{

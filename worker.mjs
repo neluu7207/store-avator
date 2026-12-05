@@ -670,9 +670,40 @@ async function orderManagement(request,env) {
   const [route,id]=pathname.split('/').slice(4);
   const method=request.method;
   if(route==='arhiva-lista'&&method==='GET'){
-    const {results}=await env.DB.prepare("SELECT id,order_series,order_number,total,archived_at,created_at,status,COALESCE(json_extract(data,'$.contact.name'),'') AS name FROM shop_orders WHERE archived_at IS NOT NULL ORDER BY archived_at DESC,id LIMIT 100").all();
+    const filter=searchParams.get('view')==='active'?'archived_at IS NULL':'archived_at IS NOT NULL';
+    const offset=Number(searchParams.get('offset')||0);
+    if(!Number.isSafeInteger(offset)||offset<0)return error('Pagină nevalidă.',400);
+    const {results}=await env.DB.prepare("SELECT id,order_series,order_number,total,archived_at,created_at,status,COALESCE(json_extract(data,'$.contact.name'),'') AS name FROM shop_orders WHERE "+filter+" ORDER BY created_at DESC,id LIMIT 51 OFFSET ?").bind(offset).all();
     const counts=await env.DB.prepare("SELECT COUNT(*) AS total,COALESCE(SUM(archived_at IS NULL),0) AS active FROM shop_orders").first();
-    return json({rows:results.map(row=>({...row,reference:orderReference(row)})),counts});
+    return json({rows:results.slice(0,50).map(row=>({...row,reference:orderReference(row)})),counts,more:results.length>50});
+  }
+  if(['arhiva-selectie','arhiva-zip-selectie'].includes(route)&&method==='POST'){
+    const data=await parse(request), ids=data?.ids;
+    if(!Array.isArray(ids)||!ids.length||ids.length>50||new Set(ids).size!==ids.length||
+      !ids.every(id=>typeof id==='string'&&SHOP_ID.test(id)))return error('Selectează între 1 și 50 de comenzi.',400);
+    const where='id IN ('+ids.map(()=>'?').join(',')+')';
+    if(route==='arhiva-selectie'){
+      const changed=await env.DB.prepare('UPDATE shop_orders SET archived_at=? WHERE archived_at IS NULL AND '+where)
+        .bind(new Date().toISOString(),...ids).run();
+      return json({archived:changed.meta.changes});
+    }
+    const {results}=await env.DB.prepare('SELECT * FROM shop_orders WHERE '+where+' ORDER BY created_at,id').bind(...ids).all();
+    if(results.length!==ids.length)return error('Una dintre comenzile selectate nu mai este disponibilă.',409);
+    const matchingRows=await Promise.all([
+      ['avator_requests','id'],['shop_order_files','order_id'],['fiscal_documents','order_id'],
+      ['shop_order_emails','order_id'],['partner_commissions','order_id']
+    ].map(async ([table,column])=>{
+      const query=where.replace(/^id/,column);
+      return (await env.DB.prepare('SELECT * FROM '+table+' WHERE '+query).bind(...ids).all()).results;
+    }));
+    const entries=[];
+    for(const order of results){
+      const [requests,...sources]=matchingRows.map((rows,index)=>rows.filter(row=>row[index===0?'id':'order_id']===order.id));
+      const backup=await orderBackup(env,order,true,[requests[0],...sources.map(results=>({results}))]);
+      if(backup instanceof Response)return backup;
+      for(const entry of backup)entries.push({...entry,name:orderReference(order)+'-'+order.id.slice(0,8)+'/'+entry.name});
+    }
+    return orderArchiveStream(zipFiles(entries),'AVATOR-comenzi.zip',true);
   }
   if(route==='arhiva-toate'&&method==='POST'){
     const result=await env.DB.prepare('UPDATE shop_orders SET archived_at=? WHERE archived_at IS NULL').bind(new Date().toISOString()).run();
@@ -824,9 +855,9 @@ function backupHeader(name,size){
   write(148,header.reduce((sum,byte)=>sum+byte,0).toString(8).padStart(6,'0')+'\0 ');
   return header;
 }
-async function orderBackup(env,order,zip=false){
+async function orderBackup(env,order,zip=false,backupRows){
   if(order.purge_started_at&&!zip)return error('Comanda este în curs de ștergere.',409);
-  const [request,files,documents,emails,commissions]=await Promise.all([
+  const [request,files,documents,emails,commissions]=backupRows||await Promise.all([
     env.DB.prepare('SELECT * FROM avator_requests WHERE id=?').bind(order.id).first(),
     env.DB.prepare('SELECT * FROM shop_order_files WHERE order_id=?').bind(order.id).all(),
     env.DB.prepare('SELECT * FROM fiscal_documents WHERE order_id=?').bind(order.id).all(),
@@ -866,14 +897,20 @@ async function orderBackup(env,order,zip=false){
     }
     yield new Uint8Array(1024);
   }
-  const iterator=zip?zipFiles([
+  if(!zip)return orderArchiveStream(content(),'AVATOR-backup-'+orderReference(order)+'.tar',false);
+  const zipEntries=[
     {name:'manifest.json',size:manifest.length,body:async function*(){yield manifest;}},
     ...entries.map(entry=>({...entry,body:async function*(){
       const object=await env.BUCKET.get(entry.name);
       if(!object||object.size!==entry.size||object.etag!==entry.etag)throw Error('Fișierul s-a schimbat în timpul exportului.');
       yield* object.body;
     }}))
-  ]):content();
+  ];
+  if(backupRows)return zipEntries;
+  return orderArchiveStream(zipFiles(zipEntries),'AVATOR-backup-'+orderReference(order)+'.zip',true);
+}
+
+function orderArchiveStream(iterator,filename,zip){
   const stream=new ReadableStream({
     async pull(controller){
       try{const item=await iterator.next();if(item.done)controller.close();else controller.enqueue(item.value);}
@@ -881,8 +918,8 @@ async function orderBackup(env,order,zip=false){
     },
     cancel(){return iterator.return();}
   });
-  return new Response(stream,{headers:{'content-type':zip?'application/zip':'application/x-tar','content-disposition':'attachment; filename="AVATOR-backup-'+orderReference(order)+(zip?'.zip':'.tar')+'"',
-    'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+  return new Response(stream,{headers:{'content-type':zip?'application/zip':'application/x-tar',
+    'content-disposition':'attachment; filename="'+filename+'"','cache-control':'private, no-store','x-content-type-options':'nosniff'}});
 }
 
 async function partnerCode(env,settings,code){
