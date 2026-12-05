@@ -1529,6 +1529,15 @@ async function shop(request,env,manual=false) {
   const order=await env.DB.prepare('SELECT * FROM shop_orders WHERE id=? AND id NOT IN (SELECT id FROM launch_excluded_requests)').bind(id).first();
   const hash=await shopHash(token);
   if (!order || order.purged_at) return shopError('Comanda nu este disponibilă.',404);
+  if (action==='plata' && request.method==='GET' && order.status==='received' &&
+      (order.token_hash===hash||order.share_hash===hash)) {
+    const {iban,holder,total,reference}=shopPayment(settings,order);
+    const proof=await env.DB.prepare("SELECT file_id FROM shop_order_files WHERE order_id=? AND kind='proof' LIMIT 1").bind(id).first();
+    return json({
+      iban:iban||'',holder:holder||'',total,reference,
+      status:order.workflow_stage==='cancelled'?'cancelled':order.payment_stage||(proof?'proof_received':'unpaid')
+    });
+  }
   if (action==='documente' && request.method==='GET' && order.status==='received' && (order.token_hash===hash||order.share_hash===hash)) {
     await assignOrderNumbers(env,id,false);
     const numbered=await env.DB.prepare('SELECT * FROM shop_orders WHERE id=?').bind(id).first();

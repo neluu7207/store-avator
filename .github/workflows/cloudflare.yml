@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/cloudflare.yml'
+      - 'worker.mjs'
+      - 'overrides/**'
 permissions:
   contents: read
 concurrency:

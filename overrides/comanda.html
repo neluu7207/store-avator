@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Date de plată | AVATOR</title>
+<link rel="stylesheet" href="/magazin.css">
+<script src="/customer-order.js?v=plata" defer></script>
+<style>
+.payment-header{padding:.75rem 0}.payment-nav{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.payment-details:not([hidden]){display:grid;grid-template-columns:1fr;gap:.55rem;margin:1rem 0}
+.payment-details div{padding:.65rem .8rem;border:1px solid var(--line);border-radius:.5rem}
+.payment-details dt{color:var(--muted);font-size:.9rem}.payment-details dd{margin:0;font-weight:650;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header class="payment-header"><div class="shell payment-nav"><a class="brand" href="/">AVATOR</a><a class="outline" href="/">Magazin</a></div></header>
+<main class="shell checkout"><section class="panel">
+<h1>Date de plată</h1>
+<p id="payment-reference"></p>
+<p id="payment-status" role="status">Se verifică linkul comenzii…</p>
+<dl class="payment-details" id="payment-details" hidden>
+<div><dt>Beneficiar</dt><dd id="payment-holder"></dd></div>
+<div><dt>IBAN</dt><dd id="payment-iban"></dd></div>
+<div><dt>Total comandă</dt><dd id="payment-total"></dd></div>
+<div><dt>Detalii transfer</dt><dd id="payment-description"></dd></div>
+</dl>
+</section></main>
+</body></html>
