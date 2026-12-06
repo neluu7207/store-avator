@@ -19,8 +19,8 @@ let showcaseTimer;
 let posterIndex=0,posterTimer;
 function initializeHomeFeatures(){
  const slides=posters.filter(slide=>slide.codes.every(code=>{const item=byCode.get(code);return item?.image&&item.homePlacement!=='catalog';}));
- const hero=$('start'), controls=$('poster-controls'), toggle=$('poster-toggle');
- let paused=Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+ const hero=$('start'), controls=$('poster-controls');
+ const paused=Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
  const dots=slides.map((slide,i)=>button(''+(i+1),()=>show(i),'poster-dot'));
  function show(index){
   if(!slides.length)return;
@@ -50,9 +50,6 @@ function initializeHomeFeatures(){
   $('poster-link').href='#catalog';
   $('poster-link').textContent='Vezi produsele';
  }
- const label=()=>{toggle.textContent=paused?'Pornește posterele':'Pauză postere';};
- label();
- toggle.onclick=()=>{paused=!paused;label();};
  $('poster-prev').onclick=()=>show(posterIndex-1);
  $('poster-next').onclick=()=>show(posterIndex+1);
  show(0);

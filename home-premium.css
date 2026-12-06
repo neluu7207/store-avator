@@ -66,7 +66,6 @@
 .poster-dots {display:flex;gap:.25rem}
 .poster-dot {background:transparent;color:#fff4df;border:1px solid #a48a6f;border-radius:50%;min-width:32px;min-height:32px}
 .poster-dot[aria-current="true"] {background:var(--gold);color:#24190e;border-color:var(--gold)}
-.poster-toggle {margin-inline-start:.35rem}
 .quick-collections {margin-bottom:1.55rem}
 .quick-collections h2 {font-size:clamp(1.55rem,3vw,2.1rem);margin-bottom:.75rem}
 .quick-collections nav {display:flex;gap:.55rem;flex-wrap:wrap}
