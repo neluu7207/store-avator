@@ -20,10 +20,22 @@ const [hero,section,styles,featured]=await Promise.all(
 {
   const path='public/magazin.html';
   const source=await readFile(path,'utf8');
-  const html=source.replace(/<section class="hero" id="start">[\s\S]*?<\/section>/,hero.trim())
-    .replace('<section class="shell catalog" id="catalog">',section+'<section class="shell catalog" id="catalog">')
-    .replace(/magazin\.css\?v=[^"]+/,'magazin.css?v=premium-home')
-    .replace(/magazin\.js\?v=[^"]+/,'magazin.js?v=premium-home')
+  const catalogControls=/<section class="shell catalog" id="catalog"><h2>([^<]+)<\/h2>\s*(<div class="catalog-tools">[\s\S]*?<\/div>)(?=<p id="catalog-status")/;
+  const controls=source.match(catalogControls);
+  if(!controls)throw Error('Căutarea și filtrul magazinului lipsesc: '+path);
+  const toolbar=`<section class="store-top" id="store-top" aria-labelledby="store-title">
+  <div class="shell store-top-inner">
+    <h2 id="store-title">${controls[1]}</h2>
+    <div class="store-top-controls">
+      ${controls[2]}
+      <a class="gold store-invitations" href="/evenimente.html">Invitații digitale</a>
+    </div>
+  </div>
+</section>`;
+  const html=source.replace(catalogControls,section+'<section class="shell catalog" id="catalog" aria-labelledby="store-title">')
+    .replace(/<section class="hero" id="start">[\s\S]*?<\/section>/,toolbar+'\n'+hero.trim())
+    .replace(/magazin\.css\?v=[^"]+/,'magazin.css?v=store-top')
+    .replace(/magazin\.js\?v=[^"]+/,'magazin.js?v=store-top')
     .replace('Caută un produs sau cod AVT','Caută un produs sau cod');
   if(!html.includes('id="premium-products"')||!html.includes('premium-hero-inner'))throw Error('Pagina de start nu a fost actualizată: '+path);
   await writeFile(path,html);
@@ -31,7 +43,8 @@ const [hero,section,styles,featured]=await Promise.all(
 await writeFile('public/magazin.css',(await readFile('public/magazin.css','utf8'))+'\n'+styles);
 const js=await readFile('public/magazin.js','utf8');
 const updated=js.replace('function renderCatalog(){',featured+'\nfunction renderCatalog(){')
-  .replace("$('start').hidden = !shop;","$('start').hidden = !shop;\n $('premium').hidden = !shop || !$('premium-products').childElementCount;")
+  .replace("$('start').hidden = !shop;","$('store-top').hidden = !shop;\n $('nav-invitations').hidden = shop;\n syncStorePromos();")
+  .replace("function renderCatalog(){","function renderCatalog(){\n syncStorePromos();")
   .replace('catalog=items;catalog.forEach(item=>byCode.set(item.code,item));','catalog=items;catalog.forEach(item=>byCode.set(item.code,item));\n renderPremium();');
 if(!updated.includes('renderPremium();'))throw Error('Integrarea selecției Premium lipsește.');
 await writeFile('public/magazin.js',updated);

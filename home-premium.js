@@ -14,5 +14,10 @@ function renderPremium(){
   card.append(media,body);
   return card;
  }));
- $('premium').hidden=!cards.length||$('start').hidden;
+ syncStorePromos();
+}
+function syncStorePromos(){
+ const show=!$('store-top').hidden&&!search&&!category;
+ $('start').hidden=!show;
+ $('premium').hidden=!show||!$('premium-products').childElementCount;
 }
