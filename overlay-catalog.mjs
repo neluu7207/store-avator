@@ -33,9 +33,9 @@ const [hero,section,styles,featured]=await Promise.all(
   </div>
 </section>`;
   const html=source.replace(catalogControls,section+'<section class="shell catalog" id="catalog" aria-labelledby="store-title">')
-    .replace(/<section class="hero" id="start">[\s\S]*?<\/section>/,toolbar+'\n'+hero.trim())
-    .replace(/magazin\.css\?v=[^"]+/,'magazin.css?v=vitrina-2026')
-    .replace(/magazin\.js\?v=[^"]+/,'magazin.js?v=vitrina-2026')
+    .replace(/<section class="hero" id="start">[\s\S]*?<\/section>/,hero.trim()+'\n'+toolbar)
+    .replace(/magazin\.css\?v=[^"]+/,'magazin.css?v=postere-avator')
+    .replace(/magazin\.js\?v=[^"]+/,'magazin.js?v=postere-avator')
     .replace('Caută un produs sau cod AVT','Caută un produs sau cod');
   if(!html.includes('id="premium-products"')||!html.includes('premium-hero-inner'))throw Error('Pagina de start nu a fost actualizată: '+path);
   await writeFile(path,html);
@@ -50,6 +50,6 @@ const updated=js.replace('function renderCatalog(){',featured+'\nfunction render
   .replace("art=node('div','','art');","art=node('a','','art');\n art.href=productPath(item.code);art.tabIndex=-1;art.setAttribute('aria-label',item.title);")
   .replace("body.append(node('span',item.code+' · '+item.category,'badge'),node('h3',item.title),node('p',item.tariff,'price'));","const heading=node('h3'), productLink=node('a',item.title);\n productLink.href=productPath(item.code);heading.append(productLink);\n body.append(node('span',item.code+' · '+item.category,'badge'),heading,node('p',item.tariff,'price'));")
   .replace("}catch{$('catalog-status').textContent='Catalogul nu s-a putut încărca. Reîncarcă pagina.';}","}catch{const message='Catalogul nu s-a putut încărca. Reîncarcă pagina.';$('catalog-status').textContent=message;if(page()==='/produs.html')$('product-name').textContent=message;}")
-  .replace('catalog=items;catalog.forEach(item=>byCode.set(item.code,item));','catalog=items;catalog.forEach(item=>byCode.set(item.code,item));\n renderPremium();');
+  .replace('catalog=items;catalog.forEach(item=>byCode.set(item.code,item));','catalog=items;catalog.forEach(item=>byCode.set(item.code,item));\n renderPremium();\n initializeHomeFeatures();');
 if(!updated.includes('renderPremium();')||!updated.includes('if (detail) renderProductPage();')||!updated.includes('productLink.href=productPath(item.code)'))throw Error('Integrarea selecției Premium lipsește.');
 await writeFile('public/magazin.js',updated);

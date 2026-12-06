@@ -6,9 +6,68 @@ const showcaseGroups=[
  ['collections-showcase','collection-products',collectionCodes],
  ['gifts-showcase','gift-products',giftCodes]
 ];
+const posters=[
+ {theme:'rose',title:'Personalizăm',accent:'amintiri.',copy:'Colaje foto pentru familie, botez, nuntă și zilele pe care vrei să le păstrezi aproape.',codes:['AVR-057','AVR-131']},
+ {theme:'warm',title:'Sărbători',accent:'în familie.',copy:'Pune laolaltă fotografiile celor dragi, în colaje pentru aniversări și daruri de primăvară.',codes:['AVR-150','AVR-190']},
+ {theme:'plum',title:'Povești',accent:'în imagini.',copy:'Descoperă modelele pentru prieteni și momentele pe care le-ați trăit împreună.',codes:['AVR-252','AVN-041']},
+ {theme:'pine',title:'Daruri',accent:'cu poveste.',copy:'Alege un colaj, o scrisoare personalizată sau un plic cu sigiliu pentru cineva drag.',codes:['AVR-121','AVT-188']}
+];
+const quickCollections=['A4','15 × 10 cm','18 × 13 cm','Prietenie','Nuntă și cununie','Botez și primii pași','Scrisori','Plicuri cu sigiliu'];
 const productPath=code=>'/produs.html?cod='+encodeURIComponent(code);
 let showcaseOffset=0, showcasePaused=Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 let showcaseTimer;
+let posterIndex=0,posterTimer;
+function initializeHomeFeatures(){
+ const slides=posters.filter(slide=>slide.codes.every(code=>byCode.get(code)?.image));
+ const hero=$('start'), controls=$('poster-controls'), toggle=$('poster-toggle');
+ let paused=Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+ const dots=slides.map((slide,i)=>button(''+(i+1),()=>show(i),'poster-dot'));
+ function show(index){
+  if(!slides.length)return;
+  posterIndex=(index+slides.length)%slides.length;
+  const slide=slides[posterIndex];
+  hero.dataset.poster=slide.theme;
+  $('poster-title').textContent=slide.title;
+  $('poster-accent').textContent=slide.accent;
+  $('poster-copy').textContent=slide.copy;
+  $('poster-link').href=productPath(slide.codes[0]);
+  ['poster-main','poster-detail'].forEach((id,i)=>{
+   const item=byCode.get(slide.codes[i]), link=$(id), img=link.querySelector('img');
+   link.href=productPath(item.code);
+   link.setAttribute('aria-label','Vezi '+item.title);
+   img.src=item.image;
+   img.alt=item.title;
+  });
+  dots.forEach((dot,i)=>{
+   dot.setAttribute('aria-label','Poster '+(i+1)+' din '+slides.length);
+   dot.setAttribute('aria-current',i===posterIndex?'true':'false');
+  });
+ }
+ $('poster-dots').replaceChildren(...dots);
+ controls.hidden=slides.length<2;
+ const label=()=>{toggle.textContent=paused?'Pornește posterele':'Pauză postere';};
+ label();
+ toggle.onclick=()=>{paused=!paused;label();};
+ $('poster-prev').onclick=()=>show(posterIndex-1);
+ $('poster-next').onclick=()=>show(posterIndex+1);
+ show(0);
+ if(slides.length>1)posterTimer??=window.setInterval(()=>{
+  if(!paused&&!document.hidden&&!hero.hidden&&!hero.matches(':hover')&&!hero.contains(document.activeElement))show(posterIndex+1);
+ },6500);
+ $('quick-collections-links').replaceChildren(...quickCollections.filter(value=>catalog.some(item=>item.category===value||item.collection===value)).map(value=>{
+  const link=node('a',value,'quick-collection');
+  link.href='#catalog';
+  link.addEventListener('click',()=>{
+   category=value;
+   $('category-filter').value=value;
+   search='';
+   $('search').value='';
+   limit=24;
+   renderCatalog();
+  });
+  return link;
+ }));
+}
 function showcaseCard(item){
  const card=node('a','','premium-card');
  card.href=productPath(item.code);
@@ -85,12 +144,12 @@ function renderProductPage(){
  if(item.discount)body.append(node('p',money(item.discount.cents)+' / buc. la peste '+item.discount.over+' buc.','discount'));
  if(item.logoExtra)body.append(node('p','Logo opțional +'+money(item.logoExtra),'discount'));
  if(item.code==='AVT-206'){
-  const editor=node('a','Deschide AVATOR Evenimente','gold');
+  const editor=node('a','Deschide AVATOR Evenimente','outline');
   editor.href=$('invitation-editor').href;
   body.append(editor);
- }else if(ordersPaused){
-  body.append(node('p','Comenzile online sunt momentan oprite.','muted'));
- }else body.append(button(item.appointment?'Adaugă programarea':'Adaugă în coș',()=>addToCart(item),'gold'));
+ }
+ body.append(button('Adaugă în coș',()=>addToCart(item),'gold'));
+ if(ordersPaused)body.append(node('p','Poți pregăti coșul. Finalizarea comenzilor online este momentan oprită.','muted'));
  layout.append(image,body);
  content.replaceChildren(layout);
 }

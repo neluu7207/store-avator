@@ -1,20 +1,26 @@
-<section class="hero premium-hero" id="start">
+<section class="hero premium-hero" id="start" data-poster="rose" aria-roledescription="carusel" aria-label="Postere AVATOR">
   <div class="shell premium-hero-inner">
     <div class="premium-hero-copy">
-      <h1>Personalizăm <em>amintiri.</em></h1>
-      <p>Colaje foto pentru familie, botez, nuntă și zilele pe care vrei să le păstrezi aproape.</p>
+      <h1><span id="poster-title">Personalizăm</span> <em id="poster-accent">amintiri.</em></h1>
+      <p id="poster-copy">Colaje foto pentru familie, botez, nuntă și zilele pe care vrei să le păstrezi aproape.</p>
       <div class="premium-hero-actions">
-        <a class="gold" href="#premium">Descoperă selecția Premium</a>
+        <a class="gold" id="poster-link" href="/produs.html?cod=AVR-057">Vezi modelul</a>
         <a class="outline" href="#catalog">Vezi tot catalogul</a>
       </div>
     </div>
     <div class="premium-hero-art">
-      <a class="premium-hero-main" href="/produs.html?cod=AVR-057" aria-label="Vezi Poveste de dragoste">
+      <a id="poster-main" class="premium-hero-main" href="/produs.html?cod=AVR-057" aria-label="Vezi Poveste de dragoste">
         <img src="/assets/shop/AVR-057.webp" alt="Colaj Poveste de dragoste, cu rame aurii și flori roz" fetchpriority="high">
       </a>
-      <a class="premium-hero-detail" href="/produs.html?cod=AVR-131" aria-label="Vezi Botez roz">
+      <a id="poster-detail" class="premium-hero-detail" href="/produs.html?cod=AVR-131" aria-label="Vezi Botez roz">
         <img src="/assets/shop/AVR-131.webp" alt="Colaj Botez roz, cu rame aurii și flori">
       </a>
     </div>
+  </div>
+  <div class="shell poster-controls" id="poster-controls" hidden>
+    <button class="outline" type="button" id="poster-prev" aria-label="Posterul anterior">←</button>
+    <div class="poster-dots" id="poster-dots" aria-label="Alege posterul"></div>
+    <button class="outline" type="button" id="poster-next" aria-label="Posterul următor">→</button>
+    <button class="outline poster-toggle" type="button" id="poster-toggle">Pauză postere</button>
   </div>
 </section>
