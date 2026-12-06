@@ -1740,7 +1740,7 @@ export default {
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405 });
     if (url.pathname === '/assets/Catalog-AVATOR.pdf') return new Response(null, { status: 404 });
-    const assetPath = ['/','/index.html','/produse.html','/solicitare.html','/finalizare.html','/plata.html','/evenimente.html'].includes(url.pathname) ? '/magazin.html' : url.pathname;
+    const assetPath = ['/','/index.html','/produse.html','/solicitare.html','/finalizare.html','/plata.html','/evenimente.html','/produs.html'].includes(url.pathname) ? '/magazin.html' : url.pathname;
     const modelAsset=/^\/assets\/shop\/(?:print\/)?(AV[NR]-\d{3})\.webp$/.exec(assetPath);
     const type = assets[assetPath] || (modelAsset && updatedProductCodes.has(modelAsset[1]) ? 'image/webp' : undefined);
     if (!type) return new Response('Pagina nu a fost găsită.', { status: 404 });

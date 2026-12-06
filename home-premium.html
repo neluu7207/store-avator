@@ -1,7 +1,26 @@
-<section class="shell premium-selection" id="premium" aria-labelledby="premium-title" hidden>
-  <div class="premium-selection-head">
-    <h2 id="premium-title">Selecția Premium</h2>
-    <a href="#catalog">Toate produsele <span aria-hidden="true">→</span></a>
+<div class="home-showcase" id="home-showcase" hidden>
+  <div class="shell showcase-top">
+    <nav aria-label="Secțiunile magazinului">
+      <a href="#premium">Selecția Premium</a>
+      <a href="#collections-showcase">Colecții noi</a>
+      <a href="#gifts-showcase">Cadouri și papetărie</a>
+    </nav>
+    <button class="outline" type="button" id="showcase-toggle">Pauză rotație</button>
   </div>
-  <div id="premium-products" class="premium-products"></div>
+  <section class="shell premium-selection" id="premium" aria-labelledby="premium-title" hidden>
+    <div class="premium-selection-head"><h2 id="premium-title">Selecția Premium</h2><a href="#catalog">Tot catalogul →</a></div>
+    <div id="premium-products" class="premium-products"></div>
+  </section>
+  <section class="shell premium-selection" id="collections-showcase" aria-labelledby="collections-showcase-title" hidden>
+    <div class="premium-selection-head"><h2 id="collections-showcase-title">Colecții noi</h2></div>
+    <div id="collection-products" class="premium-products"></div>
+  </section>
+  <section class="shell premium-selection" id="gifts-showcase" aria-labelledby="gifts-showcase-title" hidden>
+    <div class="premium-selection-head"><h2 id="gifts-showcase-title">Cadouri și papetărie</h2></div>
+    <div id="gift-products" class="premium-products"></div>
+  </section>
+</div>
+<section class="shell product-page" id="product-page" aria-labelledby="product-name" hidden>
+  <a class="product-back" href="/#catalog">← Înapoi la catalog</a>
+  <div id="product-content"><h1 id="product-name">Se încarcă produsul…</h1></div>
 </section>
