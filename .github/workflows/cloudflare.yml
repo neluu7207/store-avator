@@ -10,6 +10,8 @@ on:
       - 'overrides/**'
       - 'catalog-assets/**'
       - 'overlay-catalog.mjs'
+      - 'home-hero.html'
+      - 'home-premium.*'
       - 'prepare-catalog.mjs'
       - 'catalog-verify.mjs'
 permissions:
