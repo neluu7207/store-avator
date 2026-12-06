@@ -55,7 +55,7 @@ async function addPrintActions(files,row,entries,message){
     return;
   }
   try{
-    const print=await import('/order-print.js?v=prietenie');
+    const print=await import('/order-print.js?v=avator-603');
     const models=await print.printModels();
     files.replaceChildren();
     for(const [code,group] of groups){

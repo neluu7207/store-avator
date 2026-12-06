@@ -26,7 +26,7 @@ async function copy([path,type]){
       .replace('Dovada a fost trimisă și așteaptă verificarea AVATOR.', 'Am primit dovada plății. Un consultant AVATOR va lua legătura cu tine după verificare.')
       .replace('<p>Un consultant va intra în legătură cu dvs. pentru confirmarea comenzii.</p>', '')
       .replace('Documentele comenzii · PDF</a>', 'Deschide datele de plată</a>')
-      .replace(/magazin\.js\?v=[^"]+/g, 'magazin.js?v=prietenie');
+      .replace(/magazin\.js\?v=[^"]+/g, 'magazin.js?v=avator-603');
     const withPrintPreviews=path==='/magazin.js'?updated.replace(
       "img.loading='lazy';art.append(img);",
       "img.loading='lazy';art.append(img);if(item.collage) observePrintPreview(img,item.code);"
@@ -47,7 +47,7 @@ function observePrintPreview(img,code){
 }
 async function updatePrintPreview(img,code){
   try{
-    printPreviewModule??=import('/order-print.js?v=prietenie');
+    printPreviewModule??=import('/order-print.js?v=avator-603');
     const renderer=await printPreviewModule;
     const model=(await renderer.printModels())[code];
     if(model&&img.isConnected){img.src=renderer.printPreview(model);img.alt=model.title;}
@@ -62,3 +62,5 @@ async function updatePrintPreview(img,code){
 for(let offset=0;offset<entries.length;offset+=12)await Promise.all(entries.slice(offset,offset+12).map(copy));
 await cp('overrides','public',{recursive:true});
 console.log('Resurse publice preluate: '+entries.length);
+
+await import("./overlay-catalog.mjs");

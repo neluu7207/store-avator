@@ -8,6 +8,10 @@ on:
       - 'worker.mjs'
       - 'fetch-public-assets.mjs'
       - 'overrides/**'
+      - 'catalog-assets/**'
+      - 'overlay-catalog.mjs'
+      - 'prepare-catalog.mjs'
+      - 'catalog-verify.mjs'
 permissions:
   contents: read
 concurrency:
@@ -42,7 +46,10 @@ jobs:
             writeFileSync("wrangler.jsonc",JSON.stringify(c));
           '
       - name: Pregătește catalogul
-        run: node fetch-public-assets.mjs
+        run: |
+          node prepare-catalog.mjs
+          node fetch-public-assets.mjs
+          node catalog-verify.mjs
       - name: Aplică migrările D1
         run: npx --yes wrangler@4 d1 migrations apply store-avator --remote
       - name: Publică pe Cloudflare

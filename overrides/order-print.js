@@ -1,4 +1,4 @@
-import {slotPath,drawPrintModel,catalogueTheme,printStyles} from './order-template-art.js?v=prietenie';
+import {slotPath,drawPrintModel,catalogueTheme,printStyles} from './order-template-art.js?v=avator-603';
 
 let catalogPromise;
 const dpi=300;
@@ -11,7 +11,7 @@ const image=src=>new Promise((resolve,reject)=>{
 });
 
 export async function printModels(){
-  catalogPromise??=fetch('/order-templates.json?v=prietenie').then(response=>{
+  catalogPromise??=fetch('/order-templates.json?v=avator-603').then(response=>{
     if(!response.ok)throw Error('Șabloanele nu sunt disponibile.');
     return response.json();
   }).then(({models})=>{
@@ -32,11 +32,12 @@ function makeCanvas(model,width,height){
   output.width=width;output.height=height;
   const context=output.getContext('2d',{alpha:false});
   context.imageSmoothingQuality='high';
-  drawPrintModel(context,model,width,height);
+  if(!model.artwork)drawPrintModel(context,model,width,height);
   return {output,context};
 }
 
 export function printPreview(model){
+  if(model.preview)return model.preview;
   const height=Math.round(440*model.size[1]/model.size[0]);
   const {output}=makeCanvas(model,440,height);
   const preview=output.toDataURL('image/webp',.94);
@@ -79,6 +80,12 @@ export async function renderPrint(model,photos,format='pdf') {
   const {output,context}=makeCanvas(model,w,h);
   const lowResolution=[];
   try{
+    const art=model.artwork ? await image(model.artwork) : null;
+    if(art){
+      context.fillStyle='#fff';
+      context.fillRect(0,0,w,h);
+      if(!model.alphaArtwork)context.drawImage(art,0,0,w,h);
+    }
     for(const [index,slot] of model.slots.entries()){
       if(!photos[index])break;
       const url=URL.createObjectURL(photos[index]);
@@ -94,6 +101,7 @@ export async function renderPrint(model,photos,format='pdf') {
         context.restore();
       }finally{URL.revokeObjectURL(url);}
     }
+    if(art&&model.alphaArtwork)context.drawImage(art,0,0,w,h);
     const jpeg=format==='jpg';
     const blob=await new Promise(resolve=>output.toBlob(resolve,jpeg?'image/jpeg':'image/png',jpeg?1:undefined));
     if(!blob)throw Error('Colajul nu a putut fi generat.');

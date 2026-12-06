@@ -1,0 +1,1 @@
+Extrage ambele arhive în același director, peste copia repo store-avator. Verifică prin node prepare-catalog.mjs, node fetch-public-assets.mjs și node catalog-verify.mjs. Publicarea folosește workflow-ul Cloudflare existent la actualizarea ramurii main. Nu modifică baza de date sau parola de administrare.

@@ -1,3 +1,4 @@
+import {updatedProducts,legacyProductCodes,updatedProductCodes} from './catalog-products.mjs';
 import {zipFiles} from './zip.mjs';
 import {databaseBucket} from './storage.mjs';
 import {friendshipProducts} from './friendship.mjs';
@@ -188,8 +189,8 @@ async function portfolio(request, env) {
 
 async function storefrontProducts(env, includeArchived=false) {
   const {results} = await env.DB.prepare('SELECT code, value FROM shop_products ORDER BY code').all();
-  const products = new Map([...shopCatalog,...friendshipProducts].map(item => [item.code,item]));
-  for (const row of results) products.set(row.code,JSON.parse(row.value));
+  const products = new Map([...shopCatalog,...friendshipProducts].filter(item=>!legacyProductCodes.has(item.code)).concat(updatedProducts).map(item => [item.code,item]));
+  for (const row of results) if(!legacyProductCodes.has(row.code)) products.set(row.code,JSON.parse(row.value));
   return [...products.values()].filter(item=>includeArchived||!item.archived);
 }
 
@@ -220,7 +221,7 @@ async function productsEndpoint(request, env) {
   const image = field(data?.image);
   const detail = field(data?.detail);
   const price = data?.price;
-  if (!/^AVT-\d{3,6}$/.test(code) || !title || title.length > 120 || !category || category.length > 80 ||
+  if (!/^(?:AVT-\d{3,6}|AV[NR]-\d{3})$/.test(code) || !title || title.length > 120 || !category || category.length > 80 ||
       collection.length > 80 || detail.length > 500 || image.length > 600 ||
       (image && !/^(?:https:\/\/[^\s]+|assets\/shop\/[\w.-]+\.webp|\/media\/produse\/[a-f0-9]{64})$/i.test(image)) ||
       (price !== null && (!Number.isInteger(price) || price < 0 || price > 100000000))) {
@@ -231,7 +232,7 @@ async function productsEndpoint(request, env) {
   }
   const products = await storefrontProducts(env,true);
   const current = products.find(item => item.code === code);
-  const base = shopCatalog.find(item => item.code === code) || friendshipProducts.find(item => item.code === code);
+  const base = updatedProducts.find(item => item.code === code) || shopCatalog.find(item => item.code === code) || friendshipProducts.find(item => item.code === code);
   if (data.create && (code === 'AVT-200' || current || products.some(item => item.discount?.code === code))) return error('Codul este deja folosit.',409);
   if (!data.create && !current) return error('Produsul nu există.',404);
   if (base?.price !== undefined && (/^AVT-19[4-7]$/.test(code) || code === 'AVT-206' || code === 'AVT-207') && price === null) {
@@ -1740,7 +1741,8 @@ export default {
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405 });
     if (url.pathname === '/assets/Catalog-AVATOR.pdf') return new Response(null, { status: 404 });
     const assetPath = ['/','/index.html','/produse.html','/solicitare.html','/finalizare.html','/plata.html','/evenimente.html'].includes(url.pathname) ? '/magazin.html' : url.pathname;
-    const type = assets[assetPath];
+    const modelAsset=/^\/assets\/shop\/(?:print\/)?(AV[NR]-\d{3})\.webp$/.exec(assetPath);
+    const type = assets[assetPath] || (modelAsset && updatedProductCodes.has(modelAsset[1]) ? 'image/webp' : undefined);
     if (!type) return new Response('Pagina nu a fost găsită.', { status: 404 });
     if (type.startsWith('text/html') && !['/administrare.html','/promotor.html','/comanda.html','/plata.html','/termeni.html','/confidentialitate.html','/livrare-retur.html'].includes(url.pathname)) {
       const settings = await shopSettings(env);
