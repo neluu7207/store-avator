@@ -565,6 +565,8 @@ function showProduct(item) {
   if (item) {
     for (const field of ['title','category','collection','image','detail','code']) fields[field].value = item[field] || '';
     fields.price.value = item.price === null ? '' : item.price/100;
+    fields.homePlacement.value = item.homePlacement || '';
+    fields.homePosition.value = item.homePosition ?? '';
     fields.type.value = item.collage ? 'collage' : item.digital ? 'digital' : 'physical';
   }
   previewProductPhoto();

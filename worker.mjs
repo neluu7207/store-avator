@@ -245,10 +245,18 @@ async function productsEndpoint(request, env) {
   const type = current ? (current.collage ? 'collage' : current.digital ? 'digital' : 'physical') : field(data.type);
   if (!base && !['physical','digital','collage'].includes(type)) return error('Alege tipul produsului.',400);
   const previous = current || {};
+  const homePlacement = data.homePlacement === undefined ? previous.homePlacement || '' : field(data.homePlacement);
+  const positionInput = data.homePosition === undefined ? previous.homePosition : data.homePosition;
+  const homePosition = positionInput == null || positionInput === '' ? null : Number(positionInput);
+  if (!['','catalog','premium','collections-showcase','gifts-showcase'].includes(homePlacement) ||
+      (homePosition !== null && (!Number.isInteger(homePosition) || homePosition < 1 || homePosition > 999))) {
+    return error('Alege o secțiune validă și o poziție între 1 și 999.',400);
+  }
+  if (homePlacement && homePlacement !== 'catalog' && !image) return error('Adaugă o imagine pentru afișarea pe pagina de start.',400);
   const tariff = current && price === current.price ? current.tariff : price === null
     ? 'Preț la cerere'
     : new Intl.NumberFormat('ro-RO',{maximumFractionDigits:2}).format(price/100)+' lei'+(current?.tariff?.match(/\s\/\s.+$/)?.[0] || '');
-  const item = {...previous,code,title,category,collection,image,detail,price,tariff,
+  const item = {...previous,code,title,category,collection,image,detail,price,tariff,homePlacement,homePosition,
     collage:base ? base.collage : type === 'collage',
     digital:base ? base.digital : type === 'digital',
     appointment:base?.appointment || false};

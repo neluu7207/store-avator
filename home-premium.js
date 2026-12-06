@@ -18,7 +18,7 @@ let showcaseOffset=0, showcasePaused=Boolean(window.matchMedia?.('(prefers-reduc
 let showcaseTimer;
 let posterIndex=0,posterTimer;
 function initializeHomeFeatures(){
- const slides=posters.filter(slide=>slide.codes.every(code=>byCode.get(code)?.image));
+ const slides=posters.filter(slide=>slide.codes.every(code=>{const item=byCode.get(code);return item?.image&&item.homePlacement!=='catalog';}));
  const hero=$('start'), controls=$('poster-controls'), toggle=$('poster-toggle');
  let paused=Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
  const dots=slides.map((slide,i)=>button(''+(i+1),()=>show(i),'poster-dot'));
@@ -45,6 +45,11 @@ function initializeHomeFeatures(){
  }
  $('poster-dots').replaceChildren(...dots);
  controls.hidden=slides.length<2;
+ hero.querySelector('.premium-hero-art').hidden=!slides.length;
+ if(!slides.length){
+  $('poster-link').href='#catalog';
+  $('poster-link').textContent='Vezi produsele';
+ }
  const label=()=>{toggle.textContent=paused?'Pornește posterele':'Pauză postere';};
  label();
  toggle.onclick=()=>{paused=!paused;label();};
@@ -54,20 +59,33 @@ function initializeHomeFeatures(){
  if(slides.length>1)posterTimer??=window.setInterval(()=>{
   if(!paused&&!document.hidden&&!hero.hidden&&!hero.matches(':hover')&&!hero.contains(document.activeElement))show(posterIndex+1);
  },6500);
- $('quick-collections-links').replaceChildren(...quickCollections.filter(value=>catalog.some(item=>item.category===value||item.collection===value)).map(value=>{
-  const link=node('a',value,'quick-collection');
-  link.href='#catalog';
-  link.addEventListener('click',()=>{
-   category=value;
-   $('category-filter').value=value;
-   search='';
-   $('search').value='';
-   limit=24;
-   renderCatalog();
-  });
-  return link;
- }));
+ const collections=[...new Set(catalog.map(item=>item.collection).filter(Boolean))]
+   .sort((a,b)=>a.localeCompare(b,'ro',{numeric:true}));
+ $('quick-collections-links').replaceChildren(...quickCollections
+   .filter(value=>catalog.some(item=>item.category===value||item.collection===value)).map(collectionLink));
+ $('all-collections-links').replaceChildren(...collections.map(collectionLink));
+ $('all-collections').hidden=!collections.length;
 }
+function collectionLink(value){
+ const link=node('a',value,'quick-collection');
+ link.href='#catalog';
+ link.addEventListener('click',()=>{
+  category=value;
+  $('category-filter').value=value;
+  search='';
+  $('search').value='';
+  limit=24;
+  renderCatalog();
+ });
+ return link;
+}
+function showcasePool(section,codes){
+ const chosen=catalog.filter(item=>item.image&&item.homePlacement===section)
+   .sort((a,b)=>(a.homePosition??1000)-(b.homePosition??1000)||a.code.localeCompare(b.code,'ro',{numeric:true}));
+ const defaults=codes.map(code=>byCode.get(code)).filter(item=>item?.image&&!item.homePlacement);
+ return [...chosen,...defaults];
+}
+
 function showcaseCard(item){
  const card=node('a','','premium-card');
  card.href=productPath(item.code);
@@ -84,7 +102,7 @@ function showcaseCard(item){
 }
 function renderPremium(){
  for(const [section,list,codes] of showcaseGroups){
-  const pool=codes.map(code=>byCode.get(code)).filter(item=>item?.image);
+  const pool=showcasePool(section,codes);
   const items=pool.length?Array.from({length:Math.min(4,pool.length)},(_,i)=>pool[(showcaseOffset+i)%pool.length]):[];
   $(list).replaceChildren(...items.map(showcaseCard));
   $(section).hidden=!items.length;

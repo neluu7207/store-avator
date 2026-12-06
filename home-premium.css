@@ -74,3 +74,6 @@
 .quick-collection:hover {background:#efdcb9}
 .product-story-body .outline + .gold {margin-inline-start:.55rem}
 @media(max-width:520px){.poster-controls .outline{font-size:.8rem}.quick-collection{font-size:.88rem}}
+.all-collections {margin-top:.75rem}
+.all-collections summary {cursor:pointer;color:#583b24;font-weight:700;width:max-content;max-width:100%}
+.all-collections nav {margin-top:.65rem}

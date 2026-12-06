@@ -143,7 +143,13 @@
    <label>Cod AVT<input name="code" required maxlength="10" pattern="[Aa][Vv][Tt]-[0-9]{3,6}" placeholder="AVT-288"></label>
    <label>Titlu<input name="title" required maxlength="120"></label>
    <label>Categorie<input name="category" required maxlength="80" list="admin-product-categories"></label>
-   <label>Colecție (opțional)<input name="collection" maxlength="80" list="admin-product-collections"></label>
+   <label>Colecție
+    <input name="collection" maxlength="80" list="admin-product-collections" placeholder="Alege sau scrie o colecție nouă">
+   </label>
+   <label>Unde apare pe pagina de start
+    <select name="homePlacement"><option value="">Automat</option><option value="catalog">Doar în catalog și colecție</option><option value="premium">Selecția Premium</option><option value="collections-showcase">Colecții noi</option><option value="gifts-showcase">Cadouri și papetărie</option></select>
+   </label>
+   <label>Ordine în secțiune <input name="homePosition" type="number" min="1" max="999" step="1" placeholder="1 apare primul"></label>
    <label>Preț în lei<input name="price" type="number" min="0" max="1000000" step="0.01" placeholder="Gol pentru preț la cerere"></label>
    <label>Tip produs<select name="type"><option value="physical">Produs fizic</option><option value="digital">Produs digital</option><option value="collage">Colaj cu fotografii încărcate de client</option></select></label>
   </div>
@@ -249,7 +255,7 @@
   <section data-admin-page="firma" hidden><div id="fiscal-profile"></div></section>
  </main>
 </div>
-<script src="/admin-requests.js?v=arhiva-zip" defer></script>
+<script src="/admin-requests.js?v=colectii-2026" defer></script>
 <script src="/admin-order-workflow.js?v=panou-avator" defer></script>
 <script src="/vendor/pdf-lib.min.js" defer></script>
 <script src="/fiscal-export.js?v=emblema" defer></script>

@@ -34,8 +34,8 @@ const [hero,section,styles,featured]=await Promise.all(
 </section>`;
   const html=source.replace(catalogControls,section+'<section class="shell catalog" id="catalog" aria-labelledby="store-title">')
     .replace(/<section class="hero" id="start">[\s\S]*?<\/section>/,hero.trim()+'\n'+toolbar)
-    .replace(/magazin\.css\?v=[^"]+/,'magazin.css?v=postere-avator')
-    .replace(/magazin\.js\?v=[^"]+/,'magazin.js?v=postere-avator')
+    .replace(/magazin\.css\?v=[^"]+/,'magazin.css?v=colectii-avator')
+    .replace(/magazin\.js\?v=[^"]+/,'magazin.js?v=colectii-avator')
     .replace('Caută un produs sau cod AVT','Caută un produs sau cod');
   if(!html.includes('id="premium-products"')||!html.includes('premium-hero-inner'))throw Error('Pagina de start nu a fost actualizată: '+path);
   await writeFile(path,html);
