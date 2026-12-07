@@ -14,6 +14,7 @@ on:
       - 'home-premium.*'
       - 'prepare-catalog.mjs'
       - 'catalog-verify.mjs'
+      - 'clean-catalog-previews.mjs'
 permissions:
   contents: read
 concurrency:
@@ -51,6 +52,8 @@ jobs:
         run: |
           node prepare-catalog.mjs
           node fetch-public-assets.mjs
+          npm install --no-save --no-package-lock @napi-rs/canvas@0.1.100
+          node clean-catalog-previews.mjs
           node catalog-verify.mjs
       - name: Aplică migrările D1
         run: npx --yes wrangler@4 d1 migrations apply store-avator --remote

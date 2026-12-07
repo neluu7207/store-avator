@@ -1,3 +1,4 @@
+import {cleanPhotoOpening} from './photo-opening.mjs?v=clean-frames-1';
 import {slotPath,drawPrintModel,catalogueTheme,printStyles} from './order-template-art.js?v=avator-603';
 
 let catalogPromise;
@@ -84,24 +85,39 @@ export async function renderPrint(model,photos,format='pdf') {
     if(art){
       context.fillStyle='#fff';
       context.fillRect(0,0,w,h);
-      if(!model.alphaArtwork)context.drawImage(art,0,0,w,h);
+      context.drawImage(art,0,0,w,h);
     }
     for(const [index,slot] of model.slots.entries()){
-      if(!photos[index])break;
-      const url=URL.createObjectURL(photos[index]);
+      const opening=art&&model.alphaArtwork ? cleanPhotoOpening(art,slot) : null;
+      const frame=opening||slot;
+      const x=frame.x*w,y=frame.y*h,a=frame.w*w,b=frame.h*h;
+      const photo=photos[index];
+      if(!opening&&!photo)continue;
+      const url=photo ? URL.createObjectURL(photo) : null;
       try{
-        const picture=await image(url);
-        const x=slot.x*w,y=slot.y*h,a=slot.w*w,b=slot.h*h;
-        const scale=Math.max(a/picture.width,b/picture.height);
+        const picture=url ? await image(url) : null;
+        const scale=picture ? Math.max(a/picture.width,b/picture.height) : 1;
         if(scale>1.01)lowResolution.push({number:index+1,dpi:Math.floor(dpi/scale)});
-        const pw=picture.width*scale,ph=picture.height*scale;
-        context.save();
-        slotPath(context,x,y,a,b,slot);context.clip();
-        context.drawImage(picture,x+(a-pw)/2,y+(b-ph)/2,pw,ph);
-        context.restore();
-      }finally{URL.revokeObjectURL(url);}
+        const pw=picture?.width*scale,ph=picture?.height*scale;
+        if(opening){
+          const buffer=document.createElement('canvas');
+          buffer.width=Math.max(1,Math.round(a));buffer.height=Math.max(1,Math.round(b));
+          const layer=buffer.getContext('2d');
+          layer.imageSmoothingQuality='high';
+          layer.fillStyle='#fff';
+          layer.fillRect(0,0,buffer.width,buffer.height);
+          if(picture)layer.drawImage(picture,(buffer.width-pw)/2,(buffer.height-ph)/2,pw,ph);
+          layer.globalCompositeOperation='destination-in';
+          layer.drawImage(opening.stencil,0,0,buffer.width,buffer.height);
+          context.drawImage(buffer,x,y,a,b);
+        }else if(picture){
+          context.save();
+          slotPath(context,x,y,a,b,slot);context.clip();
+          context.drawImage(picture,x+(a-pw)/2,y+(b-ph)/2,pw,ph);
+          context.restore();
+        }
+      }finally{if(url)URL.revokeObjectURL(url);}
     }
-    if(art&&model.alphaArtwork)context.drawImage(art,0,0,w,h);
     const jpeg=format==='jpg';
     const blob=await new Promise(resolve=>output.toBlob(resolve,jpeg?'image/jpeg':'image/png',jpeg?1:undefined));
     if(!blob)throw Error('Colajul nu a putut fi generat.');
