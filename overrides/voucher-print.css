@@ -75,6 +75,7 @@
     font: normal 30pt/1 Georgia, serif;
     color: #672a42;
   }
+  #voucher-print-sheet .gift-printed-scope { font-size: 7.5pt; line-height: 1.1; max-width: 123mm; }
   #voucher-print-sheet .gift-print-recipient { font: bold 12pt/1.12 Georgia, serif; }
   .gift-print-footer {
     display: grid;

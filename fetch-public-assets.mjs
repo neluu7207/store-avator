@@ -6,17 +6,21 @@ const aliases=new Set(['/index.html','/produse.html','/solicitare.html','/finali
 const entries=Object.entries(manifest).filter(([path])=>!['/administrare.html','/admin-requests.js','/admin-promotions.js'].includes(path));
 function giftCheckout(source) {
   const changes=[
-    ['let discountPercent=0,', 'let discountPercent=0, discountAmount=0,'],
-    ['Math.round(subtotal*discountPercent/100)', 'discountAmount ? Math.min(subtotal,discountAmount) : Math.round(subtotal*discountPercent/100)'],
-    ['  discountPercent=0;', '  discountPercent=0;\n  discountAmount=0;'],
+    ['let discountPercent=0,', 'let discountPercent=0, discountAmount=0, discountProducts=[], discountWholeOrder=false,'],
+    ['const reduction=Math.round(subtotal*discountPercent/100);', `const eligibleSubtotal=discountProducts.length
+   ? lines.filter(line=>discountProducts.includes(line.item.code)).reduce((sum,line)=>sum+(line.subtotal??0),0)
+   : subtotal;
+ const percentageBase=discountWholeOrder ? subtotal+packaging.fee+(shipping??0) : eligibleSubtotal;
+ const reduction=discountAmount ? Math.min(eligibleSubtotal,discountAmount) : Math.round(percentageBase*discountPercent/100);`],
+    ['  discountPercent=0;', '  discountPercent=0;\n  discountAmount=0;\n  discountProducts=[];\n  discountWholeOrder=false;'],
     [" const discount=form.elements.discount.value, promoter=form.elements.promoter.value;", " const discount=form.elements.discount.value, promoter=form.elements.promoter.value, email=form.elements.email.value.trim();"],
     ["  :'AVATOR îți va comunica detaliile pentru achitare.';", "  :result.total===0?'Totalul comenzii este 0 lei. Nu este necesară plata.':'AVATOR îți va comunica detaliile pentru achitare.';"],
-    ['const {percent}=await api', 'const {percent,amountCents=0,gift=false}=await api'],
+    ['const {percent}=await api', 'const {percent,amountCents=0,gift=false,productCodes=[],wholeOrder=!gift}=await api'],
     ['email:form.elements.email.value.trim()', 'email'],
     ['promoter!==form.elements.promoter.value)return;', 'promoter!==form.elements.promoter.value || email!==form.elements.email.value.trim())return;'],
-    ['  discountPercent=percent;', '  discountPercent=percent;\n  discountAmount=amountCents;'],
-    ["percent?'Reducere aplicată: '+percent+'%.'", "amountCents?'Card cadou aplicat: '+money(amountCents)+'.':percent?(gift?'Card cadou aplicat: ':'Reducere aplicată: ')+percent+'%.'"],
-    [" }catch(error){$('code-status').textContent=error.message;}", " }catch(error){\n  if(discount!==form.elements.discount.value || promoter!==form.elements.promoter.value || email!==form.elements.email.value.trim())return;\n  discountPercent=0;discountAmount=0;\n  $('code-status').textContent=error.message;\n  renderSummary();\n }"]
+    ['  discountPercent=percent;', '  discountPercent=percent;\n  discountAmount=amountCents;\n  discountProducts=productCodes;\n  discountWholeOrder=wholeOrder;'],
+    ["percent?'Reducere aplicată: '+percent+'%.'", "productCodes.length?'Cardul cadou se aplică produselor eligibile din coș.':amountCents?'Card cadou aplicat: '+money(amountCents)+'.':percent?(gift?'Card cadou aplicat: ':'Reducere aplicată: ')+percent+'%.'"],
+    [" }catch(error){$('code-status').textContent=error.message;}", " }catch(error){\n  if(discount!==form.elements.discount.value || promoter!==form.elements.promoter.value || email!==form.elements.email.value.trim())return;\n  discountPercent=0;discountAmount=0;discountProducts=[];discountWholeOrder=false;\n  $('code-status').textContent=error.message;\n  renderSummary();\n }"]
   ];
   for(const [before,after] of changes){
     if(!source.includes(before))throw Error('Magazinul folosește un flux de coduri nou: '+before);
@@ -47,7 +51,7 @@ async function copy([path,type]){
       .replace('Dovada a fost trimisă și așteaptă verificarea AVATOR.', 'Am primit dovada plății. Un consultant AVATOR va lua legătura cu tine după verificare.')
       .replace('<p>Un consultant va intra în legătură cu dvs. pentru confirmarea comenzii.</p>', '')
       .replace('Documentele comenzii · PDF</a>', 'Deschide datele de plată</a>')
-      .replace(/magazin\.js\?v=[^"]+/g, 'magazin.js?v=avator-cadou');
+      .replace(/magazin\.js\?v=[^"]+/g, 'magazin.js?v=produse-voucher');
     const withPrintPreviews=path==='/magazin.js'?giftCheckout(updated).replace(
       "img.loading='lazy';art.append(img);",
       "img.loading='lazy';art.append(img);if(item.collage) observePrintPreview(img,item.code);"

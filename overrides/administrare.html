@@ -2,7 +2,7 @@
 <html lang="ro">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>Administrare magazin | AVATOR</title><meta name="description" content="Panoul AVATOR pentru comenzi și programări.">
-<meta name="theme-color" content="#20231b"><link rel="icon" href="/assets/shop/emblema.webp"><link rel="stylesheet" href="/magazin.css?v=jurnal"><link rel="stylesheet" href="/admin.css?v=setari-private"><link rel="stylesheet" href="/voucher-print.css?v=loturi-qr"></head>
+<meta name="theme-color" content="#20231b"><link rel="icon" href="/assets/shop/emblema.webp"><link rel="stylesheet" href="/magazin.css?v=jurnal"><link rel="stylesheet" href="/admin.css?v=setari-private"><link rel="stylesheet" href="/voucher-print.css?v=produse-voucher"></head>
 <body class="admin-body admin-console">
 <a class="skip" href="#continut">Mergi la conținut</a>
 <div class="admin-auth">
@@ -259,13 +259,24 @@
      <label id="gift-quantity-field" hidden>Număr de persoane<input name="quantity" type="number" value="1" min="1" max="100" step="1" required disabled></label>
      <label>Tipul voucherului<select name="kind"><option value="percent">Reducere procentuală</option><option value="amount">Sumă fixă în lei</option></select></label>
      <label><span id="gift-value-label">Reducere (%)</span><input name="value" type="number" min="1" max="100" step="1" required></label>
+     <label>Se aplică la<select name="productScope"><option value="all">Toate produsele</option><option value="one">Un produs</option><option value="selected">Mai multe produse</option></select></label>
      <label>Valabil de la (ora României)<input name="starts" type="datetime-local" required></label>
      <label>Valabil până la (ora României)<input name="ends" type="datetime-local" required></label>
      <label id="gift-usage-field">Tip de utilizare<select name="usage"><option value="single">O singură utilizare</option><option value="multiple">Mai multe utilizări</option></select></label>
      <label id="gift-limit-field" hidden>Număr maxim de utilizări<input name="limit" type="number" value="2" min="2" max="1000000" step="1" disabled required></label>
     </div>
+    <fieldset id="gift-product-fields" hidden>
+     <legend>Produse eligibile</legend>
+     <div class="fields">
+      <label>Caută după denumire sau cod<input id="gift-product-search" type="search" autocomplete="off"></label>
+      <label>Produs<select id="gift-product-picker"></select></label>
+     </div>
+     <button class="outline" type="button" id="gift-product-add">Adaugă produsul</button>
+     <div id="gift-product-selection" class="actions"></div>
+     <p id="gift-product-status" role="status"></p>
+    </fieldset>
     <p id="gift-batch-note" class="muted" hidden>Fiecare card din lot are un cod distinct, valabil pentru o singură comandă.</p>
-    <p class="muted">Reducerea se scade din subtotalul produselor. Fiecare comandă finalizată consumă o utilizare. Dacă suma fixă depășește subtotalul, diferența rămasă nu se reportează.</p>
+    <p class="muted">Procentul se aplică la totalul comenzii pentru opțiunea „Toate produsele” sau la subtotalul produselor selectate. Suma fixă se scade din subtotalul eligibil, iar diferența rămasă nu se reportează. Fiecare comandă finalizată consumă o utilizare.</p>
     <button class="gold" type="submit">Generează cardul</button>
     <button class="outline" type="button" id="gift-print-batch" hidden>Tipărește ultimul lot pe A4</button>
     <p id="gift-form-status" role="status"></p>
@@ -288,7 +299,7 @@
 <script src="/vendor/pdf-lib.min.js" defer></script>
 <script src="/fiscal-export.js?v=emblema" defer></script>
 <script src="/fiscal-admin.js?v=branding" defer></script>
-<script src="/admin-vouchers.js?v=loturi-qr" defer></script>
+<script src="/admin-vouchers.js?v=produse-voucher" defer></script>
 <script src="/admin-promotions.js?v=etichete-a4" defer></script>
 <script src="/admin-notifications.js?v=incetari" defer></script>
 <script src="/admin-orders.js?v=prietenie" defer></script>

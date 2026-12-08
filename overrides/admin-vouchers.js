@@ -18,6 +18,14 @@ const giftDate=date=>giftDateDisplay.format(new Date(date));
 const giftValidity=item=>item.ends_at?'De la '+giftDate(item.starts_at)+' până la '+giftDate(item.ends_at):'Valabilitate fără termen';
 const giftUsage=item=>item.max_uses===1?'O singură utilizare':'Maximum '+item.max_uses.toLocaleString('ro-RO')+' utilizări';
 
+function giftScope(item,print=false){
+  const products=JSON.parse(item.eligible_products||'[]');
+  if(!products.length) return item.percent&&item.eligible_products?'Valabil la întreaga comandă':'Valabil pentru toate produsele';
+  const names=products.map(({code,title})=>code+' · '+title).join(', ');
+  const codes=products.map(product=>product.code).join(', ');
+  return 'Produse eligibile: '+(!print||products.length===1||names.length<=120?names:codes);
+}
+
 function printedGift(card,item,brand,value,code){
   const header=el('header');
   const slogan=el('div','Personalizăm idei');
@@ -32,7 +40,9 @@ function printedGift(card,item,brand,value,code){
     recipient.className='gift-print-recipient';
     main.append(el('small','Dăruit pentru'),recipient);
   }
-  main.append(value,code);
+  const scope=el('p',giftScope(item,true));
+  scope.className='gift-printed-scope';
+  main.append(value,code,scope);
 
   const signature=el('div');
   signature.className='gift-signature';
@@ -128,7 +138,7 @@ function giftCard(item){
       }
     })
   );
-  card.append(el('strong',item.recipient||'Card fără nume'),code,validity,actions);
+  card.append(el('strong',item.recipient||'Card fără nume'),code,el('p',giftScope(item)),validity,actions);
   return card;
 }
 
@@ -168,6 +178,56 @@ function updateGiftLimit(){
   giftForm.elements.limit.disabled=!multiple;
 }
 
+const giftProductsField=byId('gift-product-fields');
+const giftProductSearch=byId('gift-product-search');
+const giftProductPicker=byId('gift-product-picker');
+const giftProductSelection=byId('gift-product-selection');
+const giftProductStatus=byId('gift-product-status');
+let voucherProducts=null;
+let selectedGiftProducts=[];
+
+function renderGiftProducts(){
+  const query=giftProductSearch.value.trim().toLocaleLowerCase('ro');
+  const matches=(voucherProducts??[]).filter(item=>
+    !selectedGiftProducts.some(selected=>selected.code===item.code)&&[item.title,item.code,item.category].join(' ').toLocaleLowerCase('ro').includes(query));
+  giftProductPicker.replaceChildren(...matches.map(item=>new Option(item.code+' · '+item.title,item.code)));
+  byId('gift-product-add').disabled=!matches.length||selectedGiftProducts.length>=24;
+  giftProductSelection.replaceChildren(...selectedGiftProducts.map(item=>
+    fiscalButton('Elimină '+item.code+' · '+item.title,()=>{
+      selectedGiftProducts=selectedGiftProducts.filter(selected=>selected!==item);
+      renderGiftProducts();
+    })));
+}
+
+async function changeGiftProductScope(){
+  const scope=giftForm.elements.productScope.value;
+  giftProductsField.hidden=scope==='all';
+  if(scope==='all')selectedGiftProducts=[];
+  else if(scope==='one')selectedGiftProducts=selectedGiftProducts.slice(0,1);
+  renderGiftProducts();
+  if(scope==='all'||voucherProducts)return;
+  const accessKey=key;
+  giftProductStatus.textContent='Se încarcă produsele…';
+  try{
+    const products=await productsApi();
+    if(workspace.hidden||key!==accessKey)return;
+    voucherProducts=products.filter(item=>!item.archived);
+    giftProductStatus.textContent='';
+    renderGiftProducts();
+  }catch(error){
+    if(!workspace.hidden&&key===accessKey)giftProductStatus.textContent=error.message;
+  }
+}
+giftForm.elements.productScope.addEventListener('change',changeGiftProductScope);
+giftProductSearch.addEventListener('input',renderGiftProducts);
+byId('gift-product-add').addEventListener('click',()=>{
+  const item=voucherProducts?.find(product=>product.code===giftProductPicker.value);
+  if(!item||selectedGiftProducts.length>=24)return;
+  if(giftForm.elements.productScope.value==='one') selectedGiftProducts=[item];
+  else selectedGiftProducts.push(item);
+  renderGiftProducts();
+});
+
 function resetGiftForm(){
   giftForm.reset();
   const now=Date.now();
@@ -175,6 +235,8 @@ function resetGiftForm(){
   giftForm.elements.ends.value=giftDateInput.format(new Date(now+30*86400000)).replace(' ','T');
   updateGiftValue();
   updateGiftLimit();
+  giftProductSearch.value='';
+  changeGiftProductScope();
 }
 
 giftPrintBatch.addEventListener('click',()=>printVouchers(lastGiftBatch,true));
@@ -185,12 +247,17 @@ giftForm.addEventListener('submit',async event=>{
   event.preventDefault();
   const accessKey=key;
   const button=event.submitter;
+  const {mode,recipient,quantity,kind,value,starts,ends,usage,limit,productScope}=Object.fromEntries(new FormData(giftForm));
+  const productCodes=selectedGiftProducts.map(item=>item.code);
+  if((productScope==='one'&&productCodes.length!==1)||(productScope==='selected'&&productCodes.length<2)){
+    giftStatus.textContent=productScope==='one'?'Adaugă un produs.':'Adaugă cel puțin două produse.';
+    return;
+  }
   button.disabled=true;
-  const {mode,recipient,quantity,kind,value,starts,ends,usage,limit}=Object.fromEntries(new FormData(giftForm));
   try{
     const batch=mode==='batch';
     const result=await giftApi('POST',{
-      mode,recipient,kind,value:kind==='amount'?Math.round(Number(value)*100):Number(value),
+      mode,recipient,kind,productCodes,value:kind==='amount'?Math.round(Number(value)*100):Number(value),
       starts,ends,quantity:batch?Number(quantity):1,limit:batch||usage==='single'?1:Number(limit)
     });
     if(workspace.hidden||key!==accessKey)return;
@@ -210,6 +277,8 @@ document.addEventListener('avator:admin-page',event=>{
   if(event.detail==='carduri-cadou')loadGiftCards();
 });
 document.addEventListener('avator:admin-logout',()=>{
+  voucherProducts=null;
+  giftProductStatus.textContent='';
   resetGiftForm();
   lastGiftBatch=[];
   giftPrintBatch.hidden=true;

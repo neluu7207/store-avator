@@ -537,6 +537,13 @@ async function giftCardsEndpoint(request,env) {
   if(!starts||!ends||starts>=ends) return error('Verifică intervalul în ora României. Evită orele ambigue de la schimbarea orei.',400);
   const limit=batch?1:data.limit;
   if(!Number.isInteger(limit)||limit<1||limit>1000000) return error('Alege între 1 și 1.000.000 de utilizări.',400);
+  const selected=data.productCodes??[];
+  if(!Array.isArray(selected)||selected.length>24||new Set(selected).size!==selected.length||
+     selected.some(code=>typeof code!=='string')) return error('Selectează cel mult 24 de produse distincte.',400);
+  const items=selected.length?await storefrontProducts(env):[];
+  const eligible=selected.map(code=>items.find(item=>item.code===code));
+  if(eligible.some(item=>!item)) return error('Un produs selectat nu mai este disponibil.',400);
+  const eligibleProducts=JSON.stringify(eligible.map(({code,title})=>({code,title})));
   const legacy=discountCodes((await shopSettings(env)).discounts);
   const created=new Date().toISOString();
   for(let attempt=0;attempt<3;attempt++){
@@ -548,11 +555,11 @@ async function giftCardsEndpoint(request,env) {
     }
     const {results}=await env.DB.prepare(
       'WITH candidates AS (SELECT value AS code FROM json_each(?)) '+
-      'INSERT INTO shop_gift_cards(code,recipient,percent,amount_cents,created_at,starts_at,ends_at,max_uses) '+
-      'SELECT code,?,?,?,?,?,?,? FROM candidates WHERE NOT EXISTS ('+
+      'INSERT INTO shop_gift_cards(code,recipient,percent,amount_cents,created_at,starts_at,ends_at,max_uses,eligible_products) '+
+      'SELECT code,?,?,?,?,?,?,?,? FROM candidates WHERE NOT EXISTS ('+
       'SELECT 1 FROM candidates AS chosen WHERE EXISTS (SELECT 1 FROM shop_promotions WHERE code=chosen.code) '+
       'OR EXISTS (SELECT 1 FROM shop_gift_cards WHERE code=chosen.code)) RETURNING *'
-    ).bind(JSON.stringify([...codes]),recipient,percent,amount,created,starts,ends,limit).all();
+    ).bind(JSON.stringify([...codes]),recipient,percent,amount,created,starts,ends,limit,eligibleProducts).all();
     if(results.length===quantity) return json(batch?results:results[0],201);
   }
   return error('Codul nu a putut fi generat. Încearcă din nou.',503);
@@ -565,9 +572,14 @@ async function resolvePromotion(env,settings,code,email) {
   if (!code) return {percent:0,managed:false};
   if (giftCodePattern.test(code)) {
     const now=new Date().toISOString();
-    const gift=await env.DB.prepare('SELECT percent,amount_cents,('+availableGift+') AS available FROM shop_gift_cards WHERE code=?')
+    const gift=await env.DB.prepare('SELECT percent,amount_cents,eligible_products,('+availableGift+') AS available FROM shop_gift_cards WHERE code=?')
       .bind(now,now,code).first();
-    if(gift) return gift.available?{percent:gift.percent,amountCents:gift.amount_cents,gift:true}:{percent:0,gift:true};
+    if(gift){
+      if(!gift.available) return {percent:0,gift:true};
+      const eligible=gift.eligible_products===null?null:JSON.parse(gift.eligible_products);
+      return {percent:gift.percent,amountCents:gift.amount_cents,gift:true,
+        productCodes:eligible?.map(item=>item.code)??[],wholeOrder:eligible?.length===0};
+    }
   }
   const promotion=await env.DB.prepare('SELECT * FROM shop_promotions WHERE code=?').bind(code).first();
   if (!promotion) return {percent:discountCodes(settings.discounts).get(code)||0,managed:false};
@@ -1496,10 +1508,10 @@ async function shopConfiguration(request, env) {
     if (!data) return error('Coduri invalide.', 400);
     const settings = await shopSettings(env);
     const discount = shopCode(data.discount), promoter = shopCode(data.promoter);
-    const {percent,amountCents=0,gift=false} = await resolvePromotion(env,settings,discount,shopText(data.email,150));
+    const {percent,amountCents=0,gift=false,productCodes=[],wholeOrder=!gift} = await resolvePromotion(env,settings,discount,shopText(data.email,150));
     if (discount && !percent && !amountCents) return error('Codul de reducere nu este disponibil pentru această comandă.', 400);
     if (!(await partnerCode(env,settings,promoter)).valid) return error('Codul de promotor nu este activ.', 400);
-    return json({ percent, amountCents, gift });
+    return json({ percent, amountCents, gift, productCodes, wholeOrder });
   }
   if (url.pathname === '/api/admin/magazin/stare') {
     if (request.method !== 'PATCH') return error('Metodă nepermisă.',405);
@@ -1645,15 +1657,21 @@ async function shop(request,env,manual=false) {
     const discountCode = shopCode(data.discount);
     if (discountCode && !contact.email) return shopError('Introdu e-mailul clientului pentru a folosi un cod de reducere.');
     const promoter = shopCode(data.promoter);
-    const {percent,managed:discountManaged,gift:discountGift=false,amountCents=0} = await resolvePromotion(env,settings,discountCode,contact.email);
+    const {percent,managed:discountManaged,gift:discountGift=false,amountCents=0,productCodes=[],wholeOrder=!discountGift} = await resolvePromotion(env,settings,discountCode,contact.email);
     if (discountCode && !percent && !amountCents) return shopError('Codul de reducere nu este disponibil pentru această comandă.');
     const partner=await partnerCode(env,settings,promoter);
     if (!partner.valid) return shopError('Codul de promotor nu este activ.');
-    const discount = amountCents ? Math.min(pricing.subtotal,amountCents) : Math.round(pricing.subtotal * percent / 100);
+    const eligibleSubtotal=productCodes.length
+      ? pricing.lines.filter(line=>productCodes.includes(line.item.code)).reduce((sum,line)=>sum+(line.subtotal??0),0)
+      : pricing.subtotal;
+    if(productCodes.length && !eligibleSubtotal) return shopError('Adaugă în coș cel puțin un produs eligibil cu preț stabilit pentru acest card cadou.');
+    const productDiscount=amountCents ? Math.min(eligibleSubtotal,amountCents) : Math.round(eligibleSubtotal * percent / 100);
+    const orderBase=pricing.subtotal+pricing.packaging.fee+(pricing.shipping??0);
+    const discount=percent && wholeOrder ? Math.round(orderBase * percent / 100) : productDiscount;
     if (discountGift && !discount) return shopError('Cardul cadou necesită produse cu preț stabilit și o reducere de cel puțin un ban.');
     const total = pricing.total === null ? null : pricing.total - discount;
     const payload={ contact, source:manual?'manual':'store', items:pricing.lines.map(({item,...line})=>({...line,originalCode:item.code,title:item.title,collage:item.collage,appointment:item.appointment})),
-      shipping:pricing.shipping, packaging, subtotal:pricing.subtotal, discount, discountCode, discountManaged, discountGift, discountPercent:percent, promoter, promoterRate:partner.rate, promoterBase:Math.max(0,pricing.subtotal-discount), demo:settings.demo };
+      shipping:pricing.shipping, packaging, subtotal:pricing.subtotal, discount, discountCode, discountManaged, discountGift, discountPercent:percent, promoter, promoterRate:partner.rate, promoterBase:Math.max(0,pricing.subtotal-productDiscount), demo:settings.demo };
     await env.DB.prepare('INSERT INTO shop_orders (id,token_hash,data,total,created_at) VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
       .bind(data.id,tokenHash,JSON.stringify(payload),total,new Date().toISOString()).run();
     const row=await env.DB.prepare('SELECT token_hash FROM shop_orders WHERE id=?').bind(data.id).first();
