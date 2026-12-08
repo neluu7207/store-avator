@@ -40,13 +40,13 @@ function editPromotion(item){
 
 function promotionCard(item){
   const card=el('article');
-  const simulated=item.state==='legacy';
+  const legacy=!item.starts_at;
   const now=new Date().toISOString();
-  const label=simulated?'Cod vechi':item.state==='paused'?'Dezactivat':item.starts_at>now?'Programat':
+  const label=item.cancelled?'Anulat':item.state==='paused'?'Oprit':legacy?'Activ':item.starts_at>now?'Programat':
     item.ends_at<=now?'Expirat':item.uses>=item.max_uses?'Limită atinsă':'Activ';
   card.append(el('strong',item.code+' · '+item.percent+'%'),el('p',label+
-    (simulated?'':' · '+item.uses+' / '+item.max_uses+' utilizări')));
-  if(!simulated)card.append(el('p',promoDisplay.format(new Date(item.starts_at))+' – '+promoDisplay.format(new Date(item.ends_at))));
+    (legacy?'':' · '+item.uses+' / '+item.max_uses+' utilizări')));
+  if(!legacy)card.append(el('p',promoDisplay.format(new Date(item.starts_at))+' – '+promoDisplay.format(new Date(item.ends_at))));
   const actions=el('div');actions.className='actions';
   const action=(name,fn)=>fiscalButton(name,async event=>{
     const button=event.currentTarget;button.disabled=true;
@@ -55,11 +55,21 @@ function promotionCard(item){
   });
   actions.append(action('Copiază codul',async()=>{
     await navigator.clipboard.writeText(item.code);promoStatus.textContent='Cod copiat: '+item.code;
-  }),action('Editează',()=>{editPromotion(item);promoForm.elements.percent.focus();}));
-  if(!simulated)actions.append(action(item.state==='paused'?'Activează':'Dezactivează',async()=>{
-    await promotionApi('PATCH',{code:item.code,state:item.state==='paused'?'active':'paused'});await loadPromotions();
   }));
-  actions.append(action('Tipărește eticheta',()=>printVouchers([item])));
+  if(!item.cancelled)actions.append(
+    action('Editează',()=>{editPromotion(item);promoForm.elements.percent.focus();}),
+    action(item.state==='paused'?'Reactivează':'Oprește',async()=>{
+      await promotionApi('PATCH',{code:item.code,state:item.state==='paused'?'active':'paused'});
+      await loadPromotions();
+    }),
+    action('Anulează',async()=>{
+      if(!confirm('Anulezi definitiv codul '+item.code+'?'))return;
+      await promotionApi('PATCH',{code:item.code,state:'cancelled'});
+      if(editingPromo===item.code)editPromotion();
+      await loadPromotions();
+    }),
+    action('Tipărește eticheta',()=>printVouchers([item]))
+  );
   actions.append(action('Șterge',async()=>{
     if(!confirm('Ștergi codul '+item.code+'? Comenzile care l-au folosit rămân înregistrate.'))return;
     await promotionApi('DELETE',{code:item.code});
@@ -75,8 +85,8 @@ async function loadPromotions(){
   try{
     const items=await promotionApi();
     if(workspace.hidden||accessKey!==key)return;
-    printablePromotions=items;
-    promoPrintSheet.disabled=!items.length;
+    printablePromotions=items.filter(item=>!item.cancelled);
+    promoPrintSheet.disabled=!printablePromotions.length;
     promoList.replaceChildren(...items.map(promotionCard));
     promoStatus.textContent=items.length?'':'Nu ai coduri de reducere.';
   }catch(e){if(!workspace.hidden&&accessKey===key)promoStatus.textContent=e.message;}

@@ -18,7 +18,7 @@ function giftCheckout(source) {
     ['const {percent}=await api', 'const {percent,amountCents=0,gift=false,productCodes=[],wholeOrder=!gift}=await api'],
     ['email:form.elements.email.value.trim()', 'email'],
     ['promoter!==form.elements.promoter.value)return;', 'promoter!==form.elements.promoter.value || email!==form.elements.email.value.trim())return;'],
-    ['  discountPercent=percent;', '  discountPercent=percent;\n  discountAmount=amountCents;\n  discountProducts=productCodes;\n  discountWholeOrder=wholeOrder;'],
+    ['  discountPercent=percent;', '  discountPercent=percent;\n  attempt=null;\n  discountAmount=amountCents;\n  discountProducts=productCodes;\n  discountWholeOrder=wholeOrder;'],
     ["percent?'Reducere aplicată: '+percent+'%.'", "productCodes.length?'Cardul cadou se aplică produselor eligibile din coș.':amountCents?'Card cadou aplicat: '+money(amountCents)+'.':percent?(gift?'Card cadou aplicat: ':'Reducere aplicată: ')+percent+'%.'"],
     [" }catch(error){$('code-status').textContent=error.message;}", " }catch(error){\n  if(discount!==form.elements.discount.value || promoter!==form.elements.promoter.value || email!==form.elements.email.value.trim())return;\n  discountPercent=0;discountAmount=0;discountProducts=[];discountWholeOrder=false;\n  $('code-status').textContent=error.message;\n  renderSummary();\n }"]
   ];
@@ -51,7 +51,7 @@ async function copy([path,type]){
       .replace('Dovada a fost trimisă și așteaptă verificarea AVATOR.', 'Am primit dovada plății. Un consultant AVATOR va lua legătura cu tine după verificare.')
       .replace('<p>Un consultant va intra în legătură cu dvs. pentru confirmarea comenzii.</p>', '')
       .replace('Documentele comenzii · PDF</a>', 'Deschide datele de plată</a>')
-      .replace(/magazin\.js\?v=[^"]+/g, 'magazin.js?v=produse-voucher');
+      .replace(/magazin\.js\?v=[^"]+/g, 'magazin.js?v=gestiune-vouchere');
     const withPrintPreviews=path==='/magazin.js'?giftCheckout(updated).replace(
       "img.loading='lazy';art.append(img);",
       "img.loading='lazy';art.append(img);if(item.collage) observePrintPreview(img,item.code);"

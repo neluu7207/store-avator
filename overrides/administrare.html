@@ -2,7 +2,7 @@
 <html lang="ro">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>Administrare magazin | AVATOR</title><meta name="description" content="Panoul AVATOR pentru comenzi și programări.">
-<meta name="theme-color" content="#20231b"><link rel="icon" href="/assets/shop/emblema.webp"><link rel="stylesheet" href="/magazin.css?v=jurnal"><link rel="stylesheet" href="/admin.css?v=setari-private"><link rel="stylesheet" href="/voucher-print.css?v=produse-voucher"></head>
+<meta name="theme-color" content="#20231b"><link rel="icon" href="/assets/shop/emblema.webp"><link rel="stylesheet" href="/magazin.css?v=jurnal"><link rel="stylesheet" href="/admin.css?v=setari-private"><link rel="stylesheet" href="/voucher-print.css?v=gestiune-vouchere"></head>
 <body class="admin-body admin-console">
 <a class="skip" href="#continut">Mergi la conținut</a>
 <div class="admin-auth">
@@ -252,9 +252,9 @@
   </section>
   <section data-admin-page="carduri-cadou" hidden>
    <form class="panel" id="gift-form">
-    <h2>Generează card cadou</h2>
+    <h2 id="gift-heading">Generează card cadou</h2>
     <div class="fields">
-     <label>Mod de generare<select name="mode"><option value="named">Card cu nume</option><option value="batch">Carduri fără nume</option></select></label>
+     <label id="gift-mode-field">Mod de generare<select name="mode"><option value="named">Card cu nume</option><option value="batch">Carduri fără nume</option></select></label>
      <label id="gift-recipient-field">Numele destinatarului<input name="recipient" required maxlength="100" autocomplete="off"></label>
      <label id="gift-quantity-field" hidden>Număr de persoane<input name="quantity" type="number" value="1" min="1" max="100" step="1" required disabled></label>
      <label>Tipul voucherului<select name="kind"><option value="percent">Reducere procentuală</option><option value="amount">Sumă fixă în lei</option></select></label>
@@ -277,7 +277,8 @@
     </fieldset>
     <p id="gift-batch-note" class="muted" hidden>Fiecare card din lot are un cod distinct, valabil pentru o singură comandă.</p>
     <p class="muted">Procentul se aplică la totalul comenzii pentru opțiunea „Toate produsele” sau la subtotalul produselor selectate. Suma fixă se scade din subtotalul eligibil, iar diferența rămasă nu se reportează. Fiecare comandă finalizată consumă o utilizare.</p>
-    <button class="gold" type="submit">Generează cardul</button>
+    <button class="gold" type="submit" id="gift-submit">Generează cardul</button>
+    <button class="outline" type="button" id="gift-edit-cancel" hidden>Renunță la editare</button>
     <button class="outline" type="button" id="gift-print-batch" hidden>Tipărește ultimul lot pe A4</button>
     <p id="gift-form-status" role="status"></p>
    </form>
@@ -299,8 +300,8 @@
 <script src="/vendor/pdf-lib.min.js" defer></script>
 <script src="/fiscal-export.js?v=emblema" defer></script>
 <script src="/fiscal-admin.js?v=branding" defer></script>
-<script src="/admin-vouchers.js?v=produse-voucher" defer></script>
-<script src="/admin-promotions.js?v=etichete-a4" defer></script>
+<script src="/admin-vouchers.js?v=gestiune-vouchere" defer></script>
+<script src="/admin-promotions.js?v=gestiune-vouchere" defer></script>
 <script src="/admin-notifications.js?v=incetari" defer></script>
 <script src="/admin-orders.js?v=prietenie" defer></script>
 <script src="/admin-order-email.js?v=istoric" defer></script>

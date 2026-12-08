@@ -5,6 +5,7 @@ const giftListStatus=byId('gift-list-status');
 const giftPrintBatch=byId('gift-print-batch');
 const giftStoreUrl='https://store-avator.avator-contact.workers.dev/';
 let lastGiftBatch=[];
+let editingGift=null;
 const voucherCurrency=new Intl.NumberFormat('ro-RO',{style:'currency',currency:'RON',maximumFractionDigits:2});
 const voucherValue=item=>item.amount_cents?voucherCurrency.format(item.amount_cents/100):item.percent+'% reducere';
 
@@ -30,7 +31,13 @@ function printedGift(card,item,brand,value,code){
   const header=el('header');
   const slogan=el('div','Personalizăm idei');
   slogan.className='gift-slogan';
-  header.append(brand,slogan);
+  const emblem=el('img');
+  emblem.src='/assets/shop/emblema.webp';
+  emblem.alt='Emblema AVATOR';
+  emblem.className='gift-emblem';
+  const identity=el('div');
+  identity.append(brand,slogan);
+  header.append(emblem,identity);
 
   const main=el('div');
   main.className='gift-print-main';
@@ -98,7 +105,7 @@ async function printVouchers(items,gift=false){
     try{
       await Promise.all([...sheet.querySelectorAll('img')].map(img=>img.decode()));
     }catch{
-      giftStatus.textContent='Codul QR nu s-a putut încărca. Încearcă din nou.';
+      giftStatus.textContent='Emblema sau codul QR nu s-a putut încărca. Încearcă din nou.';
       return;
     }
   }
@@ -121,14 +128,13 @@ async function giftApi(method='GET',data){
 function giftCard(item){
   const card=el('article');
   const now=new Date().toISOString();
-  const status=item.uses>=item.max_uses?'Limită atinsă':item.starts_at>now?'Programat':
+  const status=item.state==='cancelled'?'Anulat':item.state==='paused'?'Oprit':item.uses>=item.max_uses?'Limită atinsă':item.starts_at>now?'Programat':
     item.ends_at && item.ends_at<=now?'Expirat':'Disponibil';
   const code=el('p',item.code+' · '+voucherValue(item)+' · '+status);
   const validity=el('p',giftValidity(item)+' · '+item.uses+' / '+item.max_uses+' utilizări');
   const actions=el('div');
   actions.className='actions';
   actions.append(
-    fiscalButton('Tipărește cardul 10 × 15 cm',()=>printVouchers([item],true)),
     fiscalButton('Copiază codul',async()=>{
       try{
         await navigator.clipboard.writeText(item.code);
@@ -138,8 +144,34 @@ function giftCard(item){
       }
     })
   );
+  if(item.state!=='cancelled'){
+    actions.append(
+      fiscalButton('Tipărește cardul 10 × 15 cm',()=>printVouchers([item],true)),
+      fiscalButton('Editează',()=>editGift(item)),
+      giftAction(item,item.state==='paused'?'Reactivează':'Oprește','PATCH',item.state==='paused'?'active':'paused'),
+      giftAction(item,'Anulează','PATCH','cancelled','Anulezi definitiv acest card cadou?')
+    );
+  }
+  actions.append(giftAction(item,'Șterge','DELETE',undefined,'Ștergi cardul din listă? Codul va deveni inutilizabil.'));
   card.append(el('strong',item.recipient||'Card fără nume'),code,el('p',giftScope(item)),validity,actions);
   return card;
+}
+
+function giftAction(item,label,method,state,prompt){
+  return fiscalButton(label,async event=>{
+    if(prompt&&!confirm(prompt))return;
+    const button=event.currentTarget;
+    button.disabled=true;
+    try{
+      await giftApi(method,{code:item.code,state});
+      if(editingGift?.code===item.code&&(method==='DELETE'||state==='cancelled'))resetGiftForm();
+      await loadGiftCards();
+    }catch(error){
+      giftListStatus.textContent=error.message;
+    }finally{
+      button.disabled=false;
+    }
+  });
 }
 
 async function loadGiftCards(){
@@ -148,6 +180,11 @@ async function loadGiftCards(){
   try{
     const cards=await giftApi();
     if(workspace.hidden||key!==accessKey)return;
+    if(lastGiftBatch.length){
+      const batchCodes=new Set(lastGiftBatch.map(item=>item.code));
+      lastGiftBatch=cards.filter(item=>batchCodes.has(item.code)&&item.state!=='cancelled');
+      giftPrintBatch.hidden=!lastGiftBatch.length;
+    }
     giftList.replaceChildren(...cards.map(giftCard));
     giftListStatus.textContent=cards.length?'':'Nu ai generat încă niciun card cadou.';
   }catch(error){
@@ -165,15 +202,18 @@ function updateGiftValue(){
 }
 function updateGiftLimit(){
   const fields=giftForm.elements;
-  const batch=fields.mode.value==='batch';
-  byId('gift-recipient-field').hidden=batch;
-  fields.recipient.disabled=batch;
+  const batch=!editingGift&&fields.mode.value==='batch';
+  const anonymous=batch||(editingGift&&!editingGift.recipient);
+  byId('gift-mode-field').hidden=Boolean(editingGift);
+  fields.mode.disabled=Boolean(editingGift);
+  byId('gift-recipient-field').hidden=Boolean(anonymous);
+  fields.recipient.disabled=Boolean(anonymous);
   byId('gift-quantity-field').hidden=!batch;
   fields.quantity.disabled=!batch;
   byId('gift-batch-note').hidden=!batch;
-  byId('gift-usage-field').hidden=batch;
-  fields.usage.disabled=batch;
-  const multiple=!batch&&fields.usage.value==='multiple';
+  byId('gift-usage-field').hidden=Boolean(anonymous);
+  fields.usage.disabled=Boolean(anonymous);
+  const multiple=!anonymous&&fields.usage.value==='multiple';
   byId('gift-limit-field').hidden=!multiple;
   giftForm.elements.limit.disabled=!multiple;
 }
@@ -229,7 +269,11 @@ byId('gift-product-add').addEventListener('click',()=>{
 });
 
 function resetGiftForm(){
+  editingGift=null;
   giftForm.reset();
+  byId('gift-heading').textContent='Generează card cadou';
+  byId('gift-submit').textContent='Generează cardul';
+  byId('gift-edit-cancel').hidden=true;
   const now=Date.now();
   giftForm.elements.starts.value=giftDateInput.format(new Date(now)).replace(' ','T');
   giftForm.elements.ends.value=giftDateInput.format(new Date(now+30*86400000)).replace(' ','T');
@@ -239,6 +283,32 @@ function resetGiftForm(){
   changeGiftProductScope();
 }
 
+function editGift(item){
+  resetGiftForm();
+  editingGift=item;
+  const fields=giftForm.elements;
+  fields.recipient.value=item.recipient;
+  fields.kind.value=item.amount_cents?'amount':'percent';
+  fields.value.value=item.amount_cents?item.amount_cents/100:item.percent;
+  if(item.starts_at) fields.starts.value=giftDateInput.format(new Date(item.starts_at)).replace(' ','T');
+  if(item.ends_at) fields.ends.value=giftDateInput.format(new Date(item.ends_at)).replace(' ','T');
+  fields.usage.value=item.max_uses===1?'single':'multiple';
+  fields.limit.value=Math.max(2,item.max_uses);
+  selectedGiftProducts=JSON.parse(item.eligible_products||'[]');
+  fields.productScope.value=selectedGiftProducts.length>1?'selected':selectedGiftProducts.length===1?'one':'all';
+  updateGiftValue();
+  updateGiftLimit();
+  changeGiftProductScope();
+  byId('gift-heading').textContent='Editează '+item.code;
+  byId('gift-submit').textContent='Salvează modificările';
+  byId('gift-edit-cancel').hidden=false;
+  giftStatus.textContent='';
+  fields.value.focus();
+}
+byId('gift-edit-cancel').addEventListener('click',()=>{
+  resetGiftForm();
+  giftStatus.textContent='';
+});
 giftPrintBatch.addEventListener('click',()=>printVouchers(lastGiftBatch,true));
 giftForm.elements.mode.addEventListener('change',updateGiftLimit);
 giftForm.elements.usage.addEventListener('change',updateGiftLimit);
@@ -256,7 +326,9 @@ giftForm.addEventListener('submit',async event=>{
   button.disabled=true;
   try{
     const batch=mode==='batch';
-    const result=await giftApi('POST',{
+    const current=editingGift;
+    const result=await giftApi(current?'PATCH':'POST',{
+      code:current?.code,revision:current?.revision,
       mode,recipient,kind,productCodes,value:kind==='amount'?Math.round(Number(value)*100):Number(value),
       starts,ends,quantity:batch?Number(quantity):1,limit:batch||usage==='single'?1:Number(limit)
     });
@@ -267,7 +339,7 @@ giftForm.addEventListener('submit',async event=>{
       lastGiftBatch=cards;
       giftPrintBatch.hidden=false;
     }
-    giftStatus.textContent=batch?'Lot generat: '+cards.length+' carduri cu coduri individuale.':'Card generat. Codul este '+result.code+'.';
+    giftStatus.textContent=current?'Card actualizat: '+result.code+'.':batch?'Lot generat: '+cards.length+' carduri cu coduri individuale.':'Card generat. Codul este '+result.code+'.';
     await loadGiftCards();
   }catch(error){
     if(!workspace.hidden&&key===accessKey)giftStatus.textContent=error.message;

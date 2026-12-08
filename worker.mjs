@@ -510,23 +510,42 @@ async function fiscalBrandImage(request,env,id) {
 
 const giftCodePattern=/^CADOU-[A-F0-9]{20}$/;
 
-const availableGift = 'uses < max_uses AND (starts_at IS NULL OR starts_at <= ?) AND (ends_at IS NULL OR ends_at > ?)';
+const availableGift = "state = 'active' AND uses < max_uses AND (starts_at IS NULL OR starts_at <= ?) AND (ends_at IS NULL OR ends_at > ?)";
 
 async function giftCardsEndpoint(request,env) {
   const {origin}=new URL(request.url);
   if(request.headers.has('origin') && request.headers.get('origin')!==origin) return error('Sursă nepermisă.',403);
   if(!await allowed(request,env)) return error('Acces de administrator necesar.',401);
   if(request.method==='GET'){
-    const {results}=await env.DB.prepare('SELECT * FROM shop_gift_cards ORDER BY created_at DESC,code').all();
+    const {results}=await env.DB.prepare("SELECT * FROM shop_gift_cards WHERE state<>'deleted' ORDER BY created_at DESC,code").all();
     return json(results);
   }
-  if(request.method!=='POST') return error('Metodă nepermisă.',405);
+  if(!['POST','PATCH','DELETE'].includes(request.method)) return error('Metodă nepermisă.',405);
   const data=await parse(request);
-  const batch=data?.mode==='batch';
+  if(!data) return error('Datele cardului sunt invalide.',400);
+  const editing=request.method==='PATCH';
+  const code=shopCode(data.code);
+  let current;
+  if(request.method!=='POST'){
+    if(!giftCodePattern.test(code)) return error('Cod de voucher invalid.',400);
+    current=await env.DB.prepare('SELECT * FROM shop_gift_cards WHERE code=?').bind(code).first();
+    if(!current||current.state==='deleted') return error('Cardul nu este disponibil.',404);
+    const state=request.method==='DELETE'?'deleted':data.state;
+    if(state){
+      if(state!=='deleted'&&!['active','paused','cancelled'].includes(state)) return error('Stare nevalidă.',400);
+      const changed=await env.DB.prepare(
+        "UPDATE shop_gift_cards SET state=? WHERE code=? AND state<>'deleted' AND (state<>'cancelled' OR ?='deleted')"
+      ).bind(state,code,state).run();
+      return changed.meta.changes?json({ok:true}):error('Cardul anulat nu poate fi reactivat.',409);
+    }
+    if(current.state==='cancelled') return error('Cardul anulat nu poate fi editat.',409);
+  }
+  const batch=!editing&&data.mode==='batch';
+  const anonymous=batch||(editing&&!current.recipient);
   const quantity=batch?data.quantity:1;
   if(!Number.isInteger(quantity)||quantity<1||quantity>100) return error('Alege între 1 și 100 de carduri pe lot.',400);
-  const recipient=!batch&&typeof data?.recipient==='string'?data.recipient.trim():'';
-  if(!batch&&(!recipient||recipient.length>100)) return error('Introdu un nume de cel mult 100 de caractere.',400);
+  const recipient=!anonymous&&typeof data?.recipient==='string'?data.recipient.trim():'';
+  if(!anonymous&&(!recipient||recipient.length>100)) return error('Introdu un nume de cel mult 100 de caractere.',400);
   const percent=data.kind==='percent'?data.value:0;
   const amount=data.kind==='amount'?data.value:0;
   if(!Number.isInteger(data.value) || data.value<1 ||
@@ -535,7 +554,7 @@ async function giftCardsEndpoint(request,env) {
   }
   const starts=promotionTime(data.starts), ends=promotionTime(data.ends);
   if(!starts||!ends||starts>=ends) return error('Verifică intervalul în ora României. Evită orele ambigue de la schimbarea orei.',400);
-  const limit=batch?1:data.limit;
+  const limit=anonymous?1:data.limit;
   if(!Number.isInteger(limit)||limit<1||limit>1000000) return error('Alege între 1 și 1.000.000 de utilizări.',400);
   const selected=data.productCodes??[];
   if(!Array.isArray(selected)||selected.length>24||new Set(selected).size!==selected.length||
@@ -544,6 +563,13 @@ async function giftCardsEndpoint(request,env) {
   const eligible=selected.map(code=>items.find(item=>item.code===code));
   if(eligible.some(item=>!item)) return error('Un produs selectat nu mai este disponibil.',400);
   const eligibleProducts=JSON.stringify(eligible.map(({code,title})=>({code,title})));
+  if(editing){
+    const changed=await env.DB.prepare(
+      "UPDATE shop_gift_cards SET recipient=?,percent=?,amount_cents=?,starts_at=?,ends_at=?,max_uses=?,eligible_products=?,revision=revision+1 "+
+      "WHERE code=? AND state IN ('active','paused') AND uses<=? AND revision=? RETURNING *"
+    ).bind(recipient,percent,amount,starts,ends,limit,eligibleProducts,code,limit,data.revision??-1).first();
+    return changed?json(changed):error('Cardul s-a modificat sau limita aleasă este sub numărul de utilizări. Reîncarcă lista.',409);
+  }
   const legacy=discountCodes((await shopSettings(env)).discounts);
   const created=new Date().toISOString();
   for(let attempt=0;attempt<3;attempt++){
@@ -572,17 +598,18 @@ async function resolvePromotion(env,settings,code,email) {
   if (!code) return {percent:0,managed:false};
   if (giftCodePattern.test(code)) {
     const now=new Date().toISOString();
-    const gift=await env.DB.prepare('SELECT percent,amount_cents,eligible_products,('+availableGift+') AS available FROM shop_gift_cards WHERE code=?')
+    const gift=await env.DB.prepare('SELECT percent,amount_cents,eligible_products,revision,('+availableGift+') AS available FROM shop_gift_cards WHERE code=?')
       .bind(now,now,code).first();
     if(gift){
       if(!gift.available) return {percent:0,gift:true};
       const eligible=gift.eligible_products===null?null:JSON.parse(gift.eligible_products);
-      return {percent:gift.percent,amountCents:gift.amount_cents,gift:true,
+      return {percent:gift.percent,amountCents:gift.amount_cents,gift:true,revision:gift.revision,
         productCodes:eligible?.map(item=>item.code)??[],wholeOrder:eligible?.length===0};
     }
   }
   const promotion=await env.DB.prepare('SELECT * FROM shop_promotions WHERE code=?').bind(code).first();
   if (!promotion) return {percent:discountCodes(settings.discounts).get(code)||0,managed:false};
+  if (!promotion.starts_at) return {percent:promotion.state==='active'?promotion.percent:0,managed:false};
   const now=new Date().toISOString();
   if (promotion.state!=='active' || promotion.starts_at>now || promotion.ends_at<=now) return {percent:0,managed:true};
   const usage=await env.DB.prepare('SELECT count(*) AS uses, max(CASE WHEN '+promotionEmail+' THEN 1 ELSE 0 END) AS used '+usedPromotion)
@@ -594,12 +621,12 @@ async function completePromotionOrder(env,id,data) {
   const update="UPDATE shop_orders SET status='received' WHERE id=? AND status='draft'";
   if (data.discountGift) {
     const now=new Date().toISOString();
-    return env.DB.prepare(update+' AND EXISTS (SELECT 1 FROM shop_gift_cards WHERE code=? AND '+availableGift+')')
-      .bind(id,data.discountCode,now,now).run();
+    return env.DB.prepare(update+' AND EXISTS (SELECT 1 FROM shop_gift_cards WHERE code=? AND revision=? AND '+availableGift+')')
+      .bind(id,data.discountCode,data.giftRevision??0,now,now).run();
   }
   if (!data.discountManaged) {
     return data.discountCode
-      ? env.DB.prepare(update+' AND NOT EXISTS (SELECT 1 FROM shop_promotions WHERE code=?)').bind(id,data.discountCode).run()
+      ? env.DB.prepare(update+" AND NOT EXISTS (SELECT 1 FROM shop_promotions WHERE code=? AND (state<>'active' OR starts_at<>'' OR percent<>?))").bind(id,data.discountCode,data.discountPercent).run()
       : env.DB.prepare(update).bind(id).run();
   }
   const exists=" AND EXISTS (SELECT 1 FROM shop_promotions p WHERE p.code=? AND p.state='active' "+
@@ -643,25 +670,33 @@ async function promotionsEndpoint(request,env) {
   const current=await env.DB.prepare('SELECT * FROM shop_promotions WHERE code=?').bind(code).first();
   if(request.method==='DELETE'){
     if(current)await env.DB.prepare("UPDATE shop_promotions SET state='deleted' WHERE code=?").bind(code).run();
-    else if(legacy.has(code))await env.DB.prepare("INSERT INTO shop_promotions VALUES(?,?,'','',1,'deleted') ON CONFLICT(code) DO NOTHING")
+    else if(legacy.has(code))await env.DB.prepare("INSERT INTO shop_promotions(code,percent,starts_at,ends_at,max_uses,state) VALUES(?,?,'','',1,'deleted') ON CONFLICT(code) DO NOTHING")
       .bind(code,legacy.get(code)).run();
     else return error('Codul nu există.',404);
     return json({ok:true});
   }
-  if(request.method==='PATCH' && ['active','paused'].includes(data.state)){
-    const changed=await env.DB.prepare("UPDATE shop_promotions SET state=? WHERE code=? AND state<>'deleted'").bind(data.state,code).run();
-    return changed.meta.changes?json({ok:true}):error('Codul nu este disponibil.',404);
+  if(request.method==='PATCH' && ['active','paused','cancelled'].includes(data.state)){
+    const state=data.state==='active'?'active':'paused';
+    const cancelled=Number(data.state==='cancelled');
+    if(!current&&legacy.has(code)){
+      const added=await env.DB.prepare("INSERT INTO shop_promotions(code,percent,starts_at,ends_at,max_uses,state,cancelled) VALUES(?,?,'','',1,?,?) ON CONFLICT(code) DO NOTHING")
+        .bind(code,legacy.get(code),state,cancelled).run();
+      if(added.meta.changes)return json({ok:true});
+    }
+    const changed=await env.DB.prepare("UPDATE shop_promotions SET state=?,cancelled=? WHERE code=? AND state<>'deleted' AND cancelled=0")
+      .bind(state,cancelled,code).run();
+    return changed.meta.changes?json({ok:true}):error('Codul nu este disponibil pentru această acțiune.',409);
   }
   if(request.method==='POST' && giftCodePattern.test(code))return error('Prefixul CADOU este rezervat cardurilor cadou.',400);
   if(request.method==='POST' && (current||legacy.has(code)))return error('Codul a mai fost folosit. Alege alt cod.',409);
-  if(request.method==='PATCH' && ((!current&&!legacy.has(code))||current?.state==='deleted'))return error('Codul nu este disponibil.',404);
+  if(request.method==='PATCH' && ((!current&&!legacy.has(code))||current?.state==='deleted'||current?.cancelled))return error('Codul nu este disponibil.',404);
   const starts=promotionTime(data.starts), ends=promotionTime(data.ends);
   if(!starts||!ends||starts>=ends)return error('Verifică intervalul în ora României. Evită orele ambigue de la schimbarea orei.',400);
   if(!Number.isInteger(data.percent)||data.percent<1||data.percent>100||
      !Number.isInteger(data.limit)||data.limit<1||data.limit>1000000)return error('Verifică procentul și limita de utilizări.',400);
   const sql='INSERT INTO shop_promotions(code,percent,starts_at,ends_at,max_uses,state) VALUES(?,?,?,?,?,?) ';
   const changed=await env.DB.prepare(sql+(request.method==='POST'?'ON CONFLICT(code) DO NOTHING':
-    "ON CONFLICT(code) DO UPDATE SET percent=excluded.percent,starts_at=excluded.starts_at,ends_at=excluded.ends_at,max_uses=excluded.max_uses WHERE shop_promotions.state<>'deleted'"))
+    "ON CONFLICT(code) DO UPDATE SET percent=excluded.percent,starts_at=excluded.starts_at,ends_at=excluded.ends_at,max_uses=excluded.max_uses WHERE shop_promotions.state<>'deleted' AND shop_promotions.cancelled=0"))
     .bind(code,data.percent,starts,ends,data.limit,current?.state||'active').run();
   return changed.meta.changes?json({ok:true}):error('Codul nu mai poate fi salvat.',409);
 }
@@ -1657,7 +1692,7 @@ async function shop(request,env,manual=false) {
     const discountCode = shopCode(data.discount);
     if (discountCode && !contact.email) return shopError('Introdu e-mailul clientului pentru a folosi un cod de reducere.');
     const promoter = shopCode(data.promoter);
-    const {percent,managed:discountManaged,gift:discountGift=false,amountCents=0,productCodes=[],wholeOrder=!discountGift} = await resolvePromotion(env,settings,discountCode,contact.email);
+    const {percent,managed:discountManaged,gift:discountGift=false,amountCents=0,productCodes=[],wholeOrder=!discountGift,revision:giftRevision=0} = await resolvePromotion(env,settings,discountCode,contact.email);
     if (discountCode && !percent && !amountCents) return shopError('Codul de reducere nu este disponibil pentru această comandă.');
     const partner=await partnerCode(env,settings,promoter);
     if (!partner.valid) return shopError('Codul de promotor nu este activ.');
@@ -1671,7 +1706,7 @@ async function shop(request,env,manual=false) {
     if (discountGift && !discount) return shopError('Cardul cadou necesită produse cu preț stabilit și o reducere de cel puțin un ban.');
     const total = pricing.total === null ? null : pricing.total - discount;
     const payload={ contact, source:manual?'manual':'store', items:pricing.lines.map(({item,...line})=>({...line,originalCode:item.code,title:item.title,collage:item.collage,appointment:item.appointment})),
-      shipping:pricing.shipping, packaging, subtotal:pricing.subtotal, discount, discountCode, discountManaged, discountGift, discountPercent:percent, promoter, promoterRate:partner.rate, promoterBase:Math.max(0,pricing.subtotal-productDiscount), demo:settings.demo };
+      shipping:pricing.shipping, packaging, subtotal:pricing.subtotal, discount, discountCode, discountManaged, discountGift, giftRevision, discountPercent:percent, promoter, promoterRate:partner.rate, promoterBase:Math.max(0,pricing.subtotal-productDiscount), demo:settings.demo };
     await env.DB.prepare('INSERT INTO shop_orders (id,token_hash,data,total,created_at) VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
       .bind(data.id,tokenHash,JSON.stringify(payload),total,new Date().toISOString()).run();
     const row=await env.DB.prepare('SELECT token_hash FROM shop_orders WHERE id=?').bind(data.id).first();
@@ -1714,7 +1749,7 @@ async function shop(request,env,manual=false) {
     const changed=await completePromotionOrder(env,id,data);
     if (!changed.meta.changes && order.status==='draft') {
       const current=await env.DB.prepare('SELECT status FROM shop_orders WHERE id=?').bind(id).first();
-      if(current?.status!=='received') return shopError('Codul de reducere a expirat sau nu mai are utilizări disponibile. Alege alt cod sau continuă fără reducere.',409);
+      if(current?.status!=='received') return shopError('Codul s-a modificat sau nu mai este disponibil. Verifică din nou reducerea înainte de finalizare.',409);
     }
     await assignOrderNumbers(env,id);
     const numbered=await env.DB.prepare('SELECT * FROM shop_orders WHERE id=?').bind(id).first();
