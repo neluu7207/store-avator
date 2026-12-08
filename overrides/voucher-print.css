@@ -125,18 +125,18 @@
     display: flex;
     flex-direction: column;
     gap: 4mm;
-    font: 11pt/1.35 Georgia, serif;
+    font: 11pt/1.35 Georgia, serif; color: #172338;
   }
   #voucher-print-sheet .gift-letter header { justify-content: flex-start; padding-bottom: 2mm; }
   #voucher-print-sheet .gift-letter header img { width: 14mm; height: 14mm; }
   #voucher-print-sheet .gift-letter header strong { display: block; letter-spacing: 0.14em; }
   #voucher-print-sheet .gift-letter header span { display: block; font-size: 9pt; font-style: italic; }
-  #voucher-print-sheet .gift-letter h1 { font: normal 23pt/1.1 Georgia, serif; margin: 0 0 3mm; }
+  #voucher-print-sheet .gift-letter h1 { font: 600 26pt/1.1 "Trebuchet MS", Arial, sans-serif; text-align: center; margin: 0 0 4mm; color: var(--gift-navy); }
   #voucher-print-sheet .gift-letter-message p + p { margin-top: 2mm; }
   .gift-letter-details {
     margin: 3mm 0;
     padding: 2mm 3mm;
-    background: #faf5e8;
+    background: #f0f3f7;
     border-left: 0.6mm solid var(--gift-accent);
     font: 9pt/1.25 Arial, sans-serif;
   }
@@ -144,11 +144,15 @@
   .gift-letter-details dt { font-weight: bold; }
   .gift-letter-details dd { margin: 0; overflow-wrap: anywhere; }
   .gift-letter-details a { color: var(--gift-navy); }
-  .gift-letter-closing { break-inside: avoid; }
+  .gift-letter-instructions { display: flex; align-items: center; justify-content: space-between; gap: 5mm; }
+  .gift-letter-instructions .gift-qr-link, .gift-letter-instructions .gift-store-qr { width: 20mm; height: 20mm; }
+  .gift-signature-name { display: inline-grid; justify-items: center; color: var(--gift-navy); }
+  .gift-letter-closing { break-inside: avoid; align-self: flex-start; }
+  .gift-letter-closing .gift-signature-name { display: grid; width: max-content; min-width: 24mm; margin-top: 1mm; }
+  .gift-signature .gift-signature-name { justify-self: start; min-width: 20mm; }
   .gift-letter-closing .gift-signature-line { max-width: 65mm; height: 10mm; }
   .gift-letter-closing small { font: 8pt Arial, sans-serif; }
-  .gift-letter-mount { margin-top: auto; text-align: center; break-inside: avoid; }
-  .gift-letter-mount small { display: block; margin-top: 1.5mm; font: 8pt Arial, sans-serif; }
+  .gift-letter-mount { margin-top: auto; align-self: flex-end; text-align: center; break-inside: avoid; }
   .gift-mount-frame {
     position: relative;
     box-sizing: border-box;

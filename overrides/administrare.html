@@ -2,7 +2,7 @@
 <html lang="ro">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>Administrare magazin | AVATOR</title><meta name="description" content="Panoul AVATOR pentru comenzi și programări.">
-<meta name="theme-color" content="#20231b"><link rel="icon" href="/assets/shop/emblema.webp"><link rel="stylesheet" href="/magazin.css?v=jurnal"><link rel="stylesheet" href="/admin.css?v=setari-private"><link rel="stylesheet" href="/voucher-print.css?v=card-scrisoare"></head>
+<meta name="theme-color" content="#20231b"><link rel="icon" href="/assets/shop/emblema.webp"><link rel="stylesheet" href="/magazin.css?v=jurnal"><link rel="stylesheet" href="/admin.css?v=setari-private"><link rel="stylesheet" href="/voucher-print.css?v=card-pdf-personalizat"></head>
 <body class="admin-body admin-console">
 <a class="skip" href="#continut">Mergi la conținut</a>
 <div class="admin-auth">
@@ -255,6 +255,7 @@
     <h2 id="gift-heading">Generează card cadou</h2>
     <div class="fields">
      <label id="gift-mode-field">Mod de generare<select name="mode"><option value="named">Card cu nume</option><option value="batch">Carduri fără nume</option></select></label>
+     <label id="gift-code-field">Cod propriu (opțional)<input name="customCode" minlength="2" maxlength="32" pattern="[A-Za-z0-9_\-]{2,32}" autocomplete="off" placeholder="Lasă gol pentru cod automat"></label>
      <label id="gift-recipient-field">Numele destinatarului<input name="recipient" required maxlength="100" autocomplete="off"></label>
      <label id="gift-quantity-field" hidden>Număr de persoane<input name="quantity" type="number" value="1" min="1" max="100" step="1" required disabled></label>
      <label>Tipul voucherului<select name="kind"><option value="percent">Reducere procentuală</option><option value="amount">Sumă fixă în lei</option></select></label>
@@ -280,6 +281,7 @@
     <button class="gold" type="submit" id="gift-submit">Generează cardul</button>
     <button class="outline" type="button" id="gift-edit-cancel" hidden>Renunță la editare</button>
     <button class="outline" type="button" id="gift-print-batch" hidden>Tipărește cardurile și scrisorile din ultimul lot</button>
+    <button class="outline" type="button" id="gift-pdf-batch" hidden>Descarcă PDF-ul ultimului lot</button>
     <p id="gift-form-status" role="status"></p>
    </form>
    <section class="panel">
@@ -300,7 +302,8 @@
 <script src="/vendor/pdf-lib.min.js" defer></script>
 <script src="/fiscal-export.js?v=emblema" defer></script>
 <script src="/fiscal-admin.js?v=branding" defer></script>
-<script src="/admin-vouchers.js?v=card-scrisoare" defer></script>
+<script src="/voucher-pdf.js?v=card-pdf-personalizat" defer></script>
+<script src="/admin-vouchers.js?v=card-pdf-personalizat" defer></script>
 <script src="/admin-promotions.js?v=gestiune-vouchere" defer></script>
 <script src="/admin-notifications.js?v=incetari" defer></script>
 <script src="/admin-orders.js?v=prietenie" defer></script>

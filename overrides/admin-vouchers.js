@@ -3,6 +3,7 @@ const giftList=byId('gift-list');
 const giftStatus=byId('gift-form-status');
 const giftListStatus=byId('gift-list-status');
 const giftPrintBatch=byId('gift-print-batch');
+const giftPdfBatch=byId('gift-pdf-batch');
 const giftStoreUrl='https://store-avator.avator-contact.workers.dev/';
 let lastGiftBatch=[];
 let editingGift=null;
@@ -27,6 +28,52 @@ function giftScope(item,print=false){
   return 'Produse eligibile: '+(!print||products.length===1||names.length<=120?names:codes);
 }
 
+const giftLetterIntro=[
+  'Îți mulțumim pentru comanda ta și pentru încrederea acordată echipei AVATOR. Sperăm ca produsele alese să răspundă așteptărilor tale și să le folosești cu bucurie.',
+  'În semn de apreciere, îți oferim un card cadou pentru o comandă viitoare. Detaliile de utilizare sunt prezentate mai jos.'
+];
+const giftClosing='Cu deosebită considerație,';
+const giftRepresentative='Reprezentată de domnul administrator,';
+const giftInstructions='La finalizarea comenzii, introdu codul în câmpul „Cod de reducere”.';
+const giftGreeting=item=>item.recipient?'Dragă '+item.recipient+',':'Dragă client AVATOR,';
+const giftFacts=item=>[
+  ['Valoare',voucherValue(item)],['Cod',item.code],['Valabilitate',giftValidity(item)],
+  ['Utilizări',giftUsage(item)],['Se aplică',giftScope(item,true)],['Magazin online',new URL(giftStoreUrl).host]
+];
+
+function giftSignatureName(){
+  const name=el('strong');
+  name.className='gift-signature-name';
+  name.append(el('span','Buligă'),el('span','Nelu-Remus'));
+  return name;
+}
+
+function giftSiteQr(){
+  const qr=el('img');
+  qr.src='/store-avator-qr.svg';
+  qr.alt='Cod QR către magazinul online AVATOR';
+  qr.className='gift-store-qr';
+  const link=el('a');
+  link.href=giftStoreUrl;
+  link.className='gift-qr-link';
+  link.append(qr);
+  return link;
+}
+
+async function downloadGiftPdfs(items,status,button){
+  if(!items.length)return;
+  button.disabled=true;
+  status.textContent='Se pregătește PDF-ul…';
+  try{
+    await giftPdfDocument(items);
+    status.textContent='PDF-ul este gata.';
+  }catch(error){
+    status.textContent=error.message;
+  }finally{
+    button.disabled=false;
+  }
+}
+
 function giftLetter(item){
   const letter=el('section');
   letter.className='gift-page gift-letter';
@@ -42,34 +89,33 @@ function giftLetter(item){
 
   const message=el('div');
   message.className='gift-letter-message';
-  message.append(el('h1','Un dar de la AVATOR'),
-    el('p',item.recipient?'Dragă '+item.recipient+',':'Dragă client AVATOR,'),
-    el('p','Îți mulțumim pentru comanda ta și pentru încrederea acordată echipei AVATOR. Sperăm să te bucuri de produsele alese și să le folosești cu drag.'),
-    el('p','Ca semn de mulțumire, ți-am pregătit un card cadou pentru o comandă viitoare. Găsești mai jos toate detaliile voucherului.'));
+  message.append(el('h1','Un dar de la AVATOR'),el('p',giftGreeting(item)),
+    ...giftLetterIntro.map(text=>el('p',text)));
 
   const details=el('dl');
   details.className='gift-letter-details';
-  const site=el('a',new URL(giftStoreUrl).host);
-  site.href=giftStoreUrl;
-  for(const [label,value] of [
-    ['Valoare',voucherValue(item)],['Cod',item.code],['Valabilitate',giftValidity(item)],
-    ['Utilizări',giftUsage(item)],['Se aplică',giftScope(item,true)],['Magazin online',site]
-  ]){
+  for(const [label,value] of giftFacts(item)){
     const row=el('div');
-    const description=el('dd',typeof value==='string'?value:undefined);
-    if(typeof value!=='string')description.append(value);
+    const description=el('dd');
+    if(label==='Magazin online'){
+      const site=el('a',value);
+      site.href=giftStoreUrl;
+      description.append(site);
+    }else description.textContent=value;
     row.append(el('dt',label),description);
     details.append(row);
   }
-  message.append(details,el('p','La finalizarea comenzii, introdu codul în câmpul „Cod de reducere”.'));
+  const instructions=el('div');
+  instructions.className='gift-letter-instructions';
+  instructions.append(el('p',giftInstructions),giftSiteQr());
+  message.append(details,instructions);
 
   const closing=el('div');
   closing.className='gift-letter-closing';
   const line=el('div');
   line.className='gift-signature-line';
-  closing.append(el('p','Îți mulțumim din suflet,'),el('strong','Echipa AVATOR'),
-    el('p','Reprezentată de domnul administrator, BULIGĂ Nelu-Remus'),
-    line,el('small','Semnătură și ștampilă'));
+  closing.append(el('p',giftClosing),el('strong','Echipa AVATOR'),
+    el('p',giftRepresentative),giftSignatureName(),line,el('small','Semnătură și ștampilă'));
 
   const mount=el('div');
   mount.className='gift-letter-mount';
@@ -81,7 +127,7 @@ function giftLetter(item){
     slit.className='gift-mount-slit '+corner;
     frame.append(slit);
   }
-  mount.append(frame,el('small','Taie cele patru linii oblice și prinde colțurile cardului.'));
+  mount.append(frame);
 
   letter.append(header,message,closing,mount);
   return letter;
@@ -116,7 +162,7 @@ function printedGift(card,item,brand,value,code){
 
   const signature=el('div');
   signature.className='gift-signature';
-  signature.append(el('small','Administrator AVATOR'),el('strong','BULIGĂ Nelu-Remus'));
+  signature.append(el('small','Administrator AVATOR'),giftSignatureName());
   const line=el('div');
   line.className='gift-signature-line';
   signature.append(line,el('small','Semnătură și ștampilă'));
@@ -131,18 +177,9 @@ function printedGift(card,item,brand,value,code){
   site.className='gift-store-link';
   terms.append(el('strong','Magazinul online AVATOR'),site);
 
-  const qr=el('img');
-  qr.src='/store-avator-qr.svg';
-  qr.alt='Cod QR către magazinul online AVATOR';
-  qr.className='gift-store-qr';
-  const qrLink=el('a');
-  qrLink.href=giftStoreUrl;
-  qrLink.className='gift-qr-link';
-  qrLink.append(qr);
-
   const footer=el('footer');
   footer.className='gift-print-footer';
-  footer.append(signature,terms,qrLink);
+  footer.append(signature,terms,giftSiteQr());
   card.append(header,main,footer);
 }
 
@@ -215,6 +252,7 @@ function giftCard(item){
   if(item.state!=='cancelled'){
     actions.append(
       fiscalButton('Tipărește cardul și scrisoarea',()=>printVouchers([item],true)),
+      fiscalButton('Descarcă PDF',event=>downloadGiftPdfs([item],giftListStatus,event.currentTarget)),
       fiscalButton('Editează',()=>editGift(item)),
       giftAction(item,item.state==='paused'?'Reactivează':'Oprește','PATCH',item.state==='paused'?'active':'paused'),
       giftAction(item,'Anulează','PATCH','cancelled','Anulezi definitiv acest card cadou?')
@@ -251,7 +289,7 @@ async function loadGiftCards(){
     if(lastGiftBatch.length){
       const batchCodes=new Set(lastGiftBatch.map(item=>item.code));
       lastGiftBatch=cards.filter(item=>batchCodes.has(item.code)&&item.state!=='cancelled');
-      giftPrintBatch.hidden=!lastGiftBatch.length;
+      giftPrintBatch.hidden=giftPdfBatch.hidden=!lastGiftBatch.length;
     }
     giftList.replaceChildren(...cards.map(giftCard));
     giftListStatus.textContent=cards.length?'':'Nu ai generat încă niciun card cadou.';
@@ -274,6 +312,8 @@ function updateGiftLimit(){
   const anonymous=batch||(editingGift&&!editingGift.recipient);
   byId('gift-mode-field').hidden=Boolean(editingGift);
   fields.mode.disabled=Boolean(editingGift);
+  byId('gift-code-field').hidden=batch||Boolean(editingGift);
+  fields.customCode.disabled=batch||Boolean(editingGift);
   byId('gift-recipient-field').hidden=Boolean(anonymous);
   fields.recipient.disabled=Boolean(anonymous);
   byId('gift-quantity-field').hidden=!batch;
@@ -377,6 +417,7 @@ byId('gift-edit-cancel').addEventListener('click',()=>{
   resetGiftForm();
   giftStatus.textContent='';
 });
+giftPdfBatch.addEventListener('click',event=>downloadGiftPdfs(lastGiftBatch,giftStatus,event.currentTarget));
 giftPrintBatch.addEventListener('click',()=>printVouchers(lastGiftBatch,true));
 giftForm.elements.mode.addEventListener('change',updateGiftLimit);
 giftForm.elements.usage.addEventListener('change',updateGiftLimit);
@@ -385,7 +426,7 @@ giftForm.addEventListener('submit',async event=>{
   event.preventDefault();
   const accessKey=key;
   const button=event.submitter;
-  const {mode,recipient,quantity,kind,value,starts,ends,usage,limit,productScope}=Object.fromEntries(new FormData(giftForm));
+  const {mode,recipient,quantity,kind,value,starts,ends,usage,limit,productScope,customCode}=Object.fromEntries(new FormData(giftForm));
   const productCodes=selectedGiftProducts.map(item=>item.code);
   if((productScope==='one'&&productCodes.length!==1)||(productScope==='selected'&&productCodes.length<2)){
     giftStatus.textContent=productScope==='one'?'Adaugă un produs.':'Adaugă cel puțin două produse.';
@@ -396,7 +437,7 @@ giftForm.addEventListener('submit',async event=>{
     const batch=mode==='batch';
     const current=editingGift;
     const result=await giftApi(current?'PATCH':'POST',{
-      code:current?.code,revision:current?.revision,
+      code:current?.code,revision:current?.revision,customCode,
       mode,recipient,kind,productCodes,value:kind==='amount'?Math.round(Number(value)*100):Number(value),
       starts,ends,quantity:batch?Number(quantity):1,limit:batch||usage==='single'?1:Number(limit)
     });
@@ -405,7 +446,7 @@ giftForm.addEventListener('submit',async event=>{
     const cards=batch?result:[result];
     if(batch){
       lastGiftBatch=cards;
-      giftPrintBatch.hidden=false;
+      giftPrintBatch.hidden=giftPdfBatch.hidden=false;
     }
     giftStatus.textContent=current?'Card actualizat: '+result.code+'.':batch?'Lot generat: '+cards.length+' carduri cu coduri individuale.':'Card generat. Codul este '+result.code+'.';
     await loadGiftCards();
@@ -421,7 +462,7 @@ document.addEventListener('avator:admin-logout',()=>{
   giftProductStatus.textContent='';
   resetGiftForm();
   lastGiftBatch=[];
-  giftPrintBatch.hidden=true;
+  giftPrintBatch.hidden=giftPdfBatch.hidden=true;
   giftList.replaceChildren();
   giftListStatus.textContent='';
   giftStatus.textContent='';
