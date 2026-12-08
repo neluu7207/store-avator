@@ -30,7 +30,7 @@
   #voucher-print-sheet.voucher-gifts .voucher-print-item {
     width: 150mm;
     height: 100mm;
-    margin: 0 auto;
+    margin: 0 auto 5mm;
     padding: 5mm 8mm;
     position: relative;
     display: grid;
@@ -78,8 +78,8 @@
   #voucher-print-sheet .gift-print-recipient { font: bold 12pt/1.12 Georgia, serif; }
   .gift-print-footer {
     display: grid;
-    grid-template-columns: 49mm 1fr;
-    column-gap: 6mm;
+    grid-template-columns: 42mm minmax(0, 1fr) 23mm;
+    column-gap: 3mm;
     text-align: left;
     align-items: end;
     border-top: 0.25mm solid #af8649;
@@ -91,6 +91,9 @@
   .gift-signature small, .gift-print-terms small { font-size: 7.5pt; line-height: 1.15; }
   .gift-signature-line { height: 13mm; border-bottom: 0.25mm solid #694525; }
   .gift-print-terms { border-left: 0.25mm solid #af8649; padding-left: 4mm; }
+  .gift-store-link { color: #38252d; font-size: 7pt; overflow-wrap: anywhere; }
+  .gift-qr-link { display: block; width: 23mm; height: 23mm; }
+  .gift-store-qr { display: block; width: 23mm; height: 23mm; background: white; }
   #voucher-print-sheet p { margin: 0; overflow-wrap: anywhere; max-width: 100%; }
   #voucher-print-sheet .voucher-brand { font-weight: bold; letter-spacing: 0.12em; }
   .voucher-gifts .voucher-brand { font: bold 17pt/1.1 Georgia, serif; letter-spacing: 0.22em; }
