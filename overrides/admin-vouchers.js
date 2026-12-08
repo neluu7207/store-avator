@@ -28,9 +28,11 @@ function giftScope(item,print=false){
   return 'Produse eligibile: '+(!print||products.length===1||names.length<=120?names:codes);
 }
 
+const giftLetterTitle='Un dar din partea echipei AVATOR';
 const giftLetterIntro=[
-  'Îți mulțumim pentru comanda ta și pentru încrederea acordată echipei AVATOR. Sperăm ca produsele alese să răspundă așteptărilor tale și să le folosești cu bucurie.',
-  'În semn de apreciere, îți oferim un card cadou pentru o comandă viitoare. Detaliile de utilizare sunt prezentate mai jos.'
+  'Îți mulțumim pentru comandă și pentru încrederea acordată echipei AVATOR.',
+  'Sperăm ca produsele alese să răspundă așteptărilor tale.',
+  'În semn de apreciere, îți oferim un card cadou pentru o comandă viitoare.'
 ];
 const giftClosing='Cu deosebită considerație,';
 const giftRepresentative='Reprezentată de domnul administrator,';
@@ -89,7 +91,7 @@ function giftLetter(item){
 
   const message=el('div');
   message.className='gift-letter-message';
-  message.append(el('h1','Un dar de la AVATOR'),el('p',giftGreeting(item)),
+  message.append(el('h1',giftLetterTitle),el('p',giftGreeting(item)),
     ...giftLetterIntro.map(text=>el('p',text)));
 
   const details=el('dl');

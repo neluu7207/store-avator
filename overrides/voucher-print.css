@@ -50,6 +50,12 @@
     background: linear-gradient(140deg, #faf5e8, white 48%);
     color: #172338;
   }
+  #voucher-print-sheet.voucher-gifts .voucher-print-item,
+  #voucher-print-sheet.voucher-gifts .voucher-print-item :where(*) {
+    color: #101e31 !important;
+    -webkit-text-fill-color: currentColor !important;
+    text-shadow: none !important;
+  }
   .voucher-gifts header {
     display: flex;
     align-items: center;
@@ -132,7 +138,9 @@
   #voucher-print-sheet .gift-letter header strong { display: block; letter-spacing: 0.14em; }
   #voucher-print-sheet .gift-letter header span { display: block; font-size: 9pt; font-style: italic; }
   #voucher-print-sheet .gift-letter h1 { font: 600 26pt/1.1 "Trebuchet MS", Arial, sans-serif; text-align: center; margin: 0 0 4mm; color: var(--gift-navy); }
-  #voucher-print-sheet .gift-letter-message p + p { margin-top: 2mm; }
+  #voucher-print-sheet .gift-letter-message > p,
+  #voucher-print-sheet .gift-letter-instructions p { text-indent: 6mm; }
+  #voucher-print-sheet .gift-letter-message > p + p { margin-top: 2mm; }
   .gift-letter-details {
     margin: 3mm 0;
     padding: 2mm 3mm;

@@ -1,4 +1,4 @@
-const giftPdfInk='#172338';
+const giftPdfInk='#101e31';
 const giftPdfGold='#997133';
 const giftPdfDisplay='"Trebuchet MS", Arial, sans-serif';
 const giftPdfSerif='Georgia, serif';
@@ -12,9 +12,12 @@ function giftPdfPage(){
     draw.text(value,mm(x),mm(y),mm(size),bold,width===undefined?undefined:mm(width),giftPdfInk,font);
     draw.ctx.textAlign='left';
   };
-  const block=(value,x,y,width,size=3,{center=false,font='Arial, sans-serif',leading=1.30}={})=>{
-    const lines=draw.wrap(value,mm(width),mm(size));
-    for(const [index,line] of lines.entries())text(line,x,y+index*size*leading,size,{width,center,font});
+  const block=(value,x,y,width,size=3,{center=false,font='Arial, sans-serif',leading=1.30,indent=0}={})=>{
+    const lines=draw.wrap(value,mm(width-indent),mm(size));
+    for(const [index,line] of lines.entries()){
+      const inset=index===0?indent:0;
+      text(line,x+inset,y+index*size*leading,size,{width:width-inset,center,font});
+    }
     return lines.length*size*leading;
   };
   return {
@@ -77,11 +80,11 @@ function giftPdfLetter(item,emblem,qr){
   page.text('AVATOR',41,20,5,{bold:true,font:giftPdfSerif});
   page.text('Personalizăm idei',41,27,3,{font:giftPdfSerif});
   page.line(23,36,187,36,giftPdfGold);
-  page.text('Un dar de la AVATOR',105,42,8,{bold:true,font:giftPdfDisplay,center:true,width:157});
+  page.text(giftLetterTitle,105,42,7.3,{bold:true,font:giftPdfDisplay,center:true,width:157});
 
   let y=56;
   for(const paragraph of [giftGreeting(item),...giftLetterIntro]){
-    y+=page.block(paragraph,23,y,164,3.7,{font:giftPdfSerif})+2.5;
+    y+=page.block(paragraph,23,y,164,3.7,{font:giftPdfSerif,indent:6})+2.5;
   }
   const lines=giftFacts(item).map(([label,value])=>[label,value,page.wrap(value,128*giftPdfScale,3*giftPdfScale).length]);
   const detailsHeight=4+lines.reduce((height,[,,count])=>height+count*3.6,0);
@@ -93,7 +96,7 @@ function giftPdfLetter(item,emblem,qr){
     y+=page.block(value,55,y,128,3,{leading:1.2});
   }
   y+=5;
-  page.block(giftInstructions,23,y+1,134,3.4,{font:giftPdfSerif});
+  page.block(giftInstructions,23,y+1,134,3.4,{font:giftPdfSerif,indent:6});
   page.qr(qr,167,y,20);
   y=Math.max(y+22,154);
   page.text(giftClosing,23,y,3.6,{font:giftPdfSerif});
