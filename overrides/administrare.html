@@ -2,7 +2,7 @@
 <html lang="ro">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>Administrare magazin | AVATOR</title><meta name="description" content="Panoul AVATOR pentru comenzi și programări.">
-<meta name="theme-color" content="#20231b"><link rel="icon" href="/assets/shop/emblema.webp"><link rel="stylesheet" href="/magazin.css?v=jurnal"><link rel="stylesheet" href="/admin.css?v=setari-private"></head>
+<meta name="theme-color" content="#20231b"><link rel="icon" href="/assets/shop/emblema.webp"><link rel="stylesheet" href="/magazin.css?v=jurnal"><link rel="stylesheet" href="/admin.css?v=setari-private"><link rel="stylesheet" href="/voucher-print.css"></head>
 <body class="admin-body admin-console">
 <a class="skip" href="#continut">Mergi la conținut</a>
 <div class="admin-auth">
@@ -41,6 +41,7 @@
    <a href="#raport-comenzi"><span class="admin-nav-icon" aria-hidden="true">▥</span>Rapoarte comenzi</a>
    <a href="#firma"><span class="admin-nav-icon" aria-hidden="true">▣</span>Date de facturare</a>
    <a href="#reduceri"><span class="admin-nav-icon" aria-hidden="true">%</span>Coduri de reducere</a>
+   <a href="#carduri-cadou"><span class="admin-nav-icon" aria-hidden="true">◇</span>Carduri cadou</a>
    <a href="#promotori"><span class="admin-nav-icon" aria-hidden="true">♧</span>Promotori</a>
    </div>
    <div class="admin-nav-group"><span class="admin-nav-label">Configurare</span>
@@ -244,8 +245,27 @@
    </form>
    <section class="panel">
     <h2>Coduri create</h2>
+    <button class="outline" type="button" id="promo-print-sheet" disabled>Tipărește etichetele pe A4</button>
     <p id="promo-status" role="status"></p>
     <div id="promo-list" class="fiscal-list"></div>
+   </section>
+  </section>
+  <section data-admin-page="carduri-cadou" hidden>
+   <form class="panel" id="gift-form">
+    <h2>Generează card cadou</h2>
+    <div class="fields">
+     <label>Numele destinatarului<input name="recipient" required maxlength="100" autocomplete="off"></label>
+     <label>Tipul voucherului<select name="kind"><option value="percent">Reducere procentuală</option><option value="amount">Sumă fixă în lei</option></select></label>
+     <label><span id="gift-value-label">Reducere (%)</span><input name="value" type="number" min="1" max="100" step="1" required></label>
+    </div>
+    <p class="muted">Codul se aplică o singură dată la subtotalul produselor. Dacă suma fixă depășește subtotalul, diferența rămasă nu se reportează.</p>
+    <button class="gold" type="submit">Generează cardul</button>
+    <p id="gift-form-status" role="status"></p>
+   </form>
+   <section class="panel">
+    <h2>Carduri generate</h2>
+    <p id="gift-list-status" role="status"></p>
+    <div id="gift-list" class="fiscal-list"></div>
    </section>
   </section>
   <section data-admin-page="raport-comenzi" hidden>
@@ -255,12 +275,13 @@
   <section data-admin-page="firma" hidden><div id="fiscal-profile"></div></section>
  </main>
 </div>
-<script src="/admin-requests.js?v=colectii-2026" defer></script>
+<script src="/admin-requests.js?v=carduri-cadou" defer></script>
 <script src="/admin-order-workflow.js?v=panou-avator" defer></script>
 <script src="/vendor/pdf-lib.min.js" defer></script>
 <script src="/fiscal-export.js?v=emblema" defer></script>
 <script src="/fiscal-admin.js?v=branding" defer></script>
-<script src="/admin-promotions.js" defer></script>
+<script src="/admin-vouchers.js" defer></script>
+<script src="/admin-promotions.js?v=etichete-a4" defer></script>
 <script src="/admin-notifications.js?v=incetari" defer></script>
 <script src="/admin-orders.js?v=prietenie" defer></script>
 <script src="/admin-order-email.js?v=istoric" defer></script>

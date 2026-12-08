@@ -3,7 +3,28 @@ import {mkdir,readFile,writeFile,cp} from 'node:fs/promises';
 const published='https://avator.jammycheetah8.chatgpt.site';
 const manifest=JSON.parse(await readFile('public-assets.json','utf8'));
 const aliases=new Set(['/index.html','/produse.html','/solicitare.html','/finalizare.html','/plata.html','/evenimente.html']);
-const entries=Object.entries(manifest).filter(([path])=>!['/administrare.html','/admin-requests.js'].includes(path));
+const entries=Object.entries(manifest).filter(([path])=>!['/administrare.html','/admin-requests.js','/admin-promotions.js'].includes(path));
+function giftCheckout(source) {
+  const changes=[
+    ['let discountPercent=0,', 'let discountPercent=0, discountAmount=0,'],
+    ['Math.round(subtotal*discountPercent/100)', 'discountAmount ? Math.min(subtotal,discountAmount) : Math.round(subtotal*discountPercent/100)'],
+    ['  discountPercent=0;', '  discountPercent=0;\n  discountAmount=0;'],
+    [" const discount=form.elements.discount.value, promoter=form.elements.promoter.value;", " const discount=form.elements.discount.value, promoter=form.elements.promoter.value, email=form.elements.email.value.trim();"],
+    ["  :'AVATOR îți va comunica detaliile pentru achitare.';", "  :result.total===0?'Totalul comenzii este 0 lei. Nu este necesară plata.':'AVATOR îți va comunica detaliile pentru achitare.';"],
+    ['const {percent}=await api', 'const {percent,amountCents=0,gift=false}=await api'],
+    ['email:form.elements.email.value.trim()', 'email'],
+    ['promoter!==form.elements.promoter.value)return;', 'promoter!==form.elements.promoter.value || email!==form.elements.email.value.trim())return;'],
+    ['  discountPercent=percent;', '  discountPercent=percent;\n  discountAmount=amountCents;'],
+    ["percent?'Reducere aplicată: '+percent+'%.'", "amountCents?'Card cadou aplicat: '+money(amountCents)+'.':percent?(gift?'Card cadou aplicat: ':'Reducere aplicată: ')+percent+'%.'"],
+    [" }catch(error){$('code-status').textContent=error.message;}", " }catch(error){\n  if(discount!==form.elements.discount.value || promoter!==form.elements.promoter.value || email!==form.elements.email.value.trim())return;\n  discountPercent=0;discountAmount=0;\n  $('code-status').textContent=error.message;\n  renderSummary();\n }"]
+  ];
+  for(const [before,after] of changes){
+    if(!source.includes(before))throw Error('Magazinul folosește un flux de coduri nou: '+before);
+    source=source.replace(before,after);
+  }
+  return source;
+}
+
 async function copy([path,type]){
   if(!/^\/[A-Za-z0-9._/-]+$/.test(path)||path.split('/').includes('..'))throw Error('Cale nevalidă: '+path);
   const target='public'+path;
@@ -26,8 +47,8 @@ async function copy([path,type]){
       .replace('Dovada a fost trimisă și așteaptă verificarea AVATOR.', 'Am primit dovada plății. Un consultant AVATOR va lua legătura cu tine după verificare.')
       .replace('<p>Un consultant va intra în legătură cu dvs. pentru confirmarea comenzii.</p>', '')
       .replace('Documentele comenzii · PDF</a>', 'Deschide datele de plată</a>')
-      .replace(/magazin\.js\?v=[^"]+/g, 'magazin.js?v=avator-603');
-    const withPrintPreviews=path==='/magazin.js'?updated.replace(
+      .replace(/magazin\.js\?v=[^"]+/g, 'magazin.js?v=avator-cadou');
+    const withPrintPreviews=path==='/magazin.js'?giftCheckout(updated).replace(
       "img.loading='lazy';art.append(img);",
       "img.loading='lazy';art.append(img);if(item.collage) observePrintPreview(img,item.code);"
     ).replace(/^/,`
@@ -54,7 +75,7 @@ async function updatePrintPreview(img,code){
   }catch{ /* Keep the catalogue thumbnail if the print preview cannot load. */ }
 }
 `):updated;
-    await writeFile(target,withPrintPreviews);
+    await writeFile(target,path==='/magazin.js'?withPrintPreviews:withPrintPreviews.replace('Cod de reducere <small>','Cod de reducere sau card cadou <small>'));
   } else {
     await writeFile(target, bytes);
   }

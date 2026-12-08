@@ -1,0 +1,68 @@
+#voucher-print-sheet { display: none; }
+
+@media print {
+  @page { size: A4 portrait; margin: 10mm; }
+  html:has(#voucher-print-sheet), body:has(> #voucher-print-sheet) {
+    display: block !important;
+    background: white !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  body:has(> #voucher-print-sheet) > :not(#voucher-print-sheet) { display: none !important; }
+  #voucher-print-sheet {
+    display: block !important;
+    color: #20170d;
+    background: white;
+    font: 11pt/1.3 Arial, sans-serif;
+  }
+  #voucher-print-sheet .voucher-print-item {
+    box-sizing: border-box;
+    break-inside: avoid;
+    background: white;
+    color: #20170d;
+    text-align: center;
+    border: 0.3mm solid #674b28;
+  }
+  .voucher-gifts .voucher-print-item {
+    width: 150mm;
+    height: 100mm;
+    margin: 0 auto;
+    padding: 6mm 8mm;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1mm;
+    outline: 0.2mm solid #674b28;
+    outline-offset: -2mm;
+  }
+  #voucher-print-sheet h1 { margin: 2mm 0 0; font: bold 24pt Georgia, serif; }
+  #voucher-print-sheet p { margin: 0; overflow-wrap: anywhere; max-width: 100%; }
+  #voucher-print-sheet .voucher-brand { font-weight: bold; letter-spacing: 0.12em; }
+  .voucher-gifts .voucher-brand { font-size: 15pt; }
+  .voucher-gifts .voucher-value { font-size: 20pt; }
+  #voucher-print-sheet .voucher-code {
+    font: bold 12pt/1.25 Consolas, monospace;
+    color: black;
+    margin: 1mm 0;
+    overflow-wrap: anywhere;
+  }
+  .voucher-gifts .voucher-code { padding: 1.7mm 4mm; border: 0.25mm dashed #674b28; }
+  .voucher-labels { font-size: 0 !important; }
+  .voucher-labels .voucher-print-item {
+    display: inline-flex;
+    width: 91mm;
+    min-height: 27mm;
+    margin: 0 3mm 3mm 0;
+    padding: 2mm;
+    flex-direction: column;
+    vertical-align: top;
+    justify-content: center;
+    font: 11pt/1.3 Arial, sans-serif;
+  }
+  .voucher-labels .voucher-brand { font-size: 8pt; }
+}
