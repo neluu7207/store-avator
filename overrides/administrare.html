@@ -2,7 +2,7 @@
 <html lang="ro">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>Administrare magazin | AVATOR</title><meta name="description" content="Panoul AVATOR pentru comenzi și programări.">
-<meta name="theme-color" content="#20231b"><link rel="icon" href="/assets/shop/emblema.webp"><link rel="stylesheet" href="/magazin.css?v=jurnal"><link rel="stylesheet" href="/admin.css?v=setari-private"><link rel="stylesheet" href="/voucher-print.css"></head>
+<meta name="theme-color" content="#20231b"><link rel="icon" href="/assets/shop/emblema.webp"><link rel="stylesheet" href="/magazin.css?v=jurnal"><link rel="stylesheet" href="/admin.css?v=setari-private"><link rel="stylesheet" href="/voucher-print.css?v=valabilitate"></head>
 <body class="admin-body admin-console">
 <a class="skip" href="#continut">Mergi la conținut</a>
 <div class="admin-auth">
@@ -257,8 +257,12 @@
      <label>Numele destinatarului<input name="recipient" required maxlength="100" autocomplete="off"></label>
      <label>Tipul voucherului<select name="kind"><option value="percent">Reducere procentuală</option><option value="amount">Sumă fixă în lei</option></select></label>
      <label><span id="gift-value-label">Reducere (%)</span><input name="value" type="number" min="1" max="100" step="1" required></label>
+     <label>Valabil de la (ora României)<input name="starts" type="datetime-local" required></label>
+     <label>Valabil până la (ora României)<input name="ends" type="datetime-local" required></label>
+     <label>Tip de utilizare<select name="usage"><option value="single">O singură utilizare</option><option value="multiple">Mai multe utilizări</option></select></label>
+     <label id="gift-limit-field" hidden>Număr maxim de utilizări<input name="limit" type="number" value="2" min="2" max="1000000" step="1" disabled required></label>
     </div>
-    <p class="muted">Codul se aplică o singură dată la subtotalul produselor. Dacă suma fixă depășește subtotalul, diferența rămasă nu se reportează.</p>
+    <p class="muted">Reducerea se scade din subtotalul produselor. Fiecare comandă finalizată consumă o utilizare. Dacă suma fixă depășește subtotalul, diferența rămasă nu se reportează.</p>
     <button class="gold" type="submit">Generează cardul</button>
     <p id="gift-form-status" role="status"></p>
    </form>
@@ -280,7 +284,7 @@
 <script src="/vendor/pdf-lib.min.js" defer></script>
 <script src="/fiscal-export.js?v=emblema" defer></script>
 <script src="/fiscal-admin.js?v=branding" defer></script>
-<script src="/admin-vouchers.js" defer></script>
+<script src="/admin-vouchers.js?v=valabilitate" defer></script>
 <script src="/admin-promotions.js?v=etichete-a4" defer></script>
 <script src="/admin-notifications.js?v=incetari" defer></script>
 <script src="/admin-orders.js?v=prietenie" defer></script>

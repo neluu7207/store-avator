@@ -510,6 +510,8 @@ async function fiscalBrandImage(request,env,id) {
 
 const giftCodePattern=/^CADOU-[A-F0-9]{20}$/;
 
+const availableGift = 'uses < max_uses AND (starts_at IS NULL OR starts_at <= ?) AND (ends_at IS NULL OR ends_at > ?)';
+
 async function giftCardsEndpoint(request,env) {
   const {origin}=new URL(request.url);
   if(request.headers.has('origin') && request.headers.get('origin')!==origin) return error('Sursă nepermisă.',403);
@@ -528,6 +530,10 @@ async function giftCardsEndpoint(request,env) {
      !((data.kind==='percent' && percent<=100) || (data.kind==='amount' && amount<=10000000))){
     return error('Verifică valoarea cardului cadou.',400);
   }
+  const starts=promotionTime(data.starts), ends=promotionTime(data.ends);
+  if(!starts||!ends||starts>=ends) return error('Verifică intervalul în ora României. Evită orele ambigue de la schimbarea orei.',400);
+  const limit=data.limit;
+  if(!Number.isInteger(limit)||limit<1||limit>1000000) return error('Alege între 1 și 1.000.000 de utilizări.',400);
   const legacy=discountCodes((await shopSettings(env)).discounts);
   for(let attempt=0;attempt<3;attempt++){
     const random=crypto.getRandomValues(new Uint8Array(10));
@@ -535,9 +541,9 @@ async function giftCardsEndpoint(request,env) {
     if(legacy.has(code)) continue;
     const created=new Date().toISOString();
     const card=await env.DB.prepare(
-      'INSERT INTO shop_gift_cards(code,recipient,percent,amount_cents,created_at) SELECT ?,?,?,?,? '+
+      'INSERT INTO shop_gift_cards(code,recipient,percent,amount_cents,created_at,starts_at,ends_at,max_uses) SELECT ?,?,?,?,?,?,?,? '+
       'WHERE NOT EXISTS (SELECT 1 FROM shop_promotions WHERE code=?) ON CONFLICT(code) DO NOTHING RETURNING *'
-    ).bind(code,recipient,percent,amount,created,code).first();
+    ).bind(code,recipient,percent,amount,created,starts,ends,limit,code).first();
     if(card) return json(card,201);
   }
   return error('Codul nu a putut fi generat. Încearcă din nou.',503);
@@ -549,8 +555,10 @@ const promotionEmail = "(json_extract(data,'$.discountEmailHash')=? OR lower(tri
 async function resolvePromotion(env,settings,code,email) {
   if (!code) return {percent:0,managed:false};
   if (giftCodePattern.test(code)) {
-    const gift=await env.DB.prepare('SELECT percent,amount_cents,redeemed_at FROM shop_gift_cards WHERE code=?').bind(code).first();
-    if(gift) return gift.redeemed_at?{percent:0,gift:true}:{percent:gift.percent,amountCents:gift.amount_cents,gift:true};
+    const now=new Date().toISOString();
+    const gift=await env.DB.prepare('SELECT percent,amount_cents,('+availableGift+') AS available FROM shop_gift_cards WHERE code=?')
+      .bind(now,now,code).first();
+    if(gift) return gift.available?{percent:gift.percent,amountCents:gift.amount_cents,gift:true}:{percent:0,gift:true};
   }
   const promotion=await env.DB.prepare('SELECT * FROM shop_promotions WHERE code=?').bind(code).first();
   if (!promotion) return {percent:discountCodes(settings.discounts).get(code)||0,managed:false};
@@ -564,8 +572,9 @@ async function resolvePromotion(env,settings,code,email) {
 async function completePromotionOrder(env,id,data) {
   const update="UPDATE shop_orders SET status='received' WHERE id=? AND status='draft'";
   if (data.discountGift) {
-    return env.DB.prepare(update+' AND EXISTS (SELECT 1 FROM shop_gift_cards WHERE code=? AND redeemed_at IS NULL)')
-      .bind(id,data.discountCode).run();
+    const now=new Date().toISOString();
+    return env.DB.prepare(update+' AND EXISTS (SELECT 1 FROM shop_gift_cards WHERE code=? AND '+availableGift+')')
+      .bind(id,data.discountCode,now,now).run();
   }
   if (!data.discountManaged) {
     return data.discountCode

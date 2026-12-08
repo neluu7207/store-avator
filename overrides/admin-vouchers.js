@@ -5,6 +5,46 @@ const giftListStatus=byId('gift-list-status');
 const voucherCurrency=new Intl.NumberFormat('ro-RO',{style:'currency',currency:'RON',maximumFractionDigits:2});
 const voucherValue=item=>item.amount_cents?voucherCurrency.format(item.amount_cents/100):item.percent+'% reducere';
 
+const giftDateDisplay=new Intl.DateTimeFormat('ro-RO',{
+  timeZone:'Europe/Bucharest',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'
+});
+const giftDateInput=new Intl.DateTimeFormat('sv-SE',{
+  timeZone:'Europe/Bucharest',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+});
+const giftDate=date=>giftDateDisplay.format(new Date(date));
+const giftValidity=item=>item.ends_at?'De la '+giftDate(item.starts_at)+' până la '+giftDate(item.ends_at):'Valabilitate fără termen';
+const giftUsage=item=>item.max_uses===1?'O singură utilizare':'Maximum '+item.max_uses.toLocaleString('ro-RO')+' utilizări';
+
+function printedGift(card,item,brand,value,code){
+  const header=el('header');
+  const slogan=el('div','Personalizăm idei');
+  slogan.className='gift-slogan';
+  header.append(brand,slogan);
+
+  const main=el('div');
+  main.className='gift-print-main';
+  const recipient=el('p',item.recipient);
+  recipient.className='gift-print-recipient';
+  main.append(el('h1','Card cadou'),el('small','Dăruit pentru'),recipient,value,code);
+
+  const signature=el('div');
+  signature.className='gift-signature';
+  signature.append(el('small','Administrator AVATOR'),el('strong','BULIGĂ Nelu-Remus'));
+  const line=el('div');
+  line.className='gift-signature-line';
+  signature.append(line,el('small','Semnătură și ștampilă'));
+
+  const terms=el('div');
+  terms.className='gift-print-terms';
+  terms.append(el('strong','Valabilitate'),el('span',giftValidity(item)),el('strong',giftUsage(item)),
+    el('small','Folosește codul la finalizarea comenzii, în câmpul „Cod de reducere”.'));
+
+  const footer=el('footer');
+  footer.className='gift-print-footer';
+  footer.append(signature,terms);
+  card.append(header,main,footer);
+}
+
 function printVouchers(items,gift=false){
   if(!items.length)return;
   const sheet=el('div');
@@ -18,12 +58,8 @@ function printVouchers(items,gift=false){
     value.className='voucher-value';
     const code=el('div',item.code);
     code.className='voucher-code';
-    card.append(brand);
-    if(gift){
-      card.append(el('div','Personalizăm idei'),el('h1','Card cadou'),el('p','Pentru '+item.recipient));
-    }
-    card.append(value,code);
-    if(gift)card.append(el('small','Introdu codul la „Cod de reducere” când finalizezi comanda. O singură utilizare.'));
+    if(gift)printedGift(card,item,brand,value,code);
+    else card.append(brand,value,code);
     card.className='voucher-print-item';
     sheet.append(card);
   }
@@ -45,11 +81,15 @@ async function giftApi(method='GET',data){
 
 function giftCard(item){
   const card=el('article');
-  const code=el('p',item.code+' · '+voucherValue(item)+' · '+(item.redeemed_at?'Folosit':'Disponibil'));
+  const now=new Date().toISOString();
+  const status=item.uses>=item.max_uses?'Limită atinsă':item.starts_at>now?'Programat':
+    item.ends_at && item.ends_at<=now?'Expirat':'Disponibil';
+  const code=el('p',item.code+' · '+voucherValue(item)+' · '+status);
+  const validity=el('p',giftValidity(item)+' · '+item.uses+' / '+item.max_uses+' utilizări');
   const actions=el('div');
   actions.className='actions';
   actions.append(fiscalButton('Tipărește cardul 10 × 15 cm',()=>printVouchers([item],true)));
-  card.append(el('strong',item.recipient),code,actions);
+  card.append(el('strong',item.recipient),code,validity,actions);
   return card;
 }
 
@@ -74,18 +114,36 @@ function updateGiftValue(){
   input.max=fixed?'100000':'100';
   input.step=fixed?'0.01':'1';
 }
+function updateGiftLimit(){
+  const multiple=giftForm.elements.usage.value==='multiple';
+  byId('gift-limit-field').hidden=!multiple;
+  giftForm.elements.limit.disabled=!multiple;
+}
+
+function resetGiftForm(){
+  giftForm.reset();
+  const now=Date.now();
+  giftForm.elements.starts.value=giftDateInput.format(new Date(now)).replace(' ','T');
+  giftForm.elements.ends.value=giftDateInput.format(new Date(now+30*86400000)).replace(' ','T');
+  updateGiftValue();
+  updateGiftLimit();
+}
+
+giftForm.elements.usage.addEventListener('change',updateGiftLimit);
 giftForm.elements.kind.addEventListener('change',updateGiftValue);
 giftForm.addEventListener('submit',async event=>{
   event.preventDefault();
   const accessKey=key;
   const button=event.submitter;
   button.disabled=true;
-  const {recipient,kind,value}=Object.fromEntries(new FormData(giftForm));
+  const {recipient,kind,value,starts,ends,usage,limit}=Object.fromEntries(new FormData(giftForm));
   try{
-    const card=await giftApi('POST',{recipient,kind,value:kind==='amount'?Math.round(Number(value)*100):Number(value)});
+    const card=await giftApi('POST',{
+      recipient,kind,value:kind==='amount'?Math.round(Number(value)*100):Number(value),
+      starts,ends,limit:usage==='single'?1:Number(limit)
+    });
     if(workspace.hidden||key!==accessKey)return;
-    giftForm.reset();
-    updateGiftValue();
+    resetGiftForm();
     giftList.prepend(giftCard(card));
     giftStatus.textContent='Card generat. Codul este '+card.code+'.';
     await loadGiftCards();
@@ -97,9 +155,9 @@ document.addEventListener('avator:admin-page',event=>{
   if(event.detail==='carduri-cadou')loadGiftCards();
 });
 document.addEventListener('avator:admin-logout',()=>{
-  giftForm.reset();
-  updateGiftValue();
+  resetGiftForm();
   giftList.replaceChildren();
   giftListStatus.textContent='';
   giftStatus.textContent='';
 });
+resetGiftForm();
