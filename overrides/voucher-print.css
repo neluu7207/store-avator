@@ -27,18 +27,28 @@
     text-align: center;
     border: 0.3mm solid #31445e;
   }
+  #voucher-print-sheet.voucher-gifts {
+    --gift-card-width: 110mm;
+    --gift-card-height: 80mm;
+    --gift-accent: #997133;
+    --gift-navy: #172338;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .voucher-gifts .gift-page + .gift-page { break-before: page; }
+  .gift-card-page { padding-top: 12mm; }
   #voucher-print-sheet.voucher-gifts .voucher-print-item {
-    width: 150mm;
-    height: 100mm;
-    margin: 0 auto 5mm;
-    padding: 5mm 8mm;
+    width: var(--gift-card-width);
+    height: var(--gift-card-height);
+    margin: 0 auto;
+    padding: 3mm 4mm;
     position: relative;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    border: 0.45mm solid #273952;
-    border-top-width: 1.4mm;
+    grid-template-rows: auto 1fr auto;
+    border: 0.3mm solid var(--gift-navy);
+    border-top: 1mm solid var(--gift-accent);
+    background: linear-gradient(140deg, #faf5e8, white 48%);
     color: #172338;
-    background: white;
   }
   .voucher-gifts header {
     display: flex;
@@ -47,15 +57,15 @@
     gap: 2.5mm;
     margin: 0;
     padding: 0 0 1.2mm;
-    border-bottom: 0.25mm solid #8a9ab0;
-    background: white;
+    border-bottom: 0.25mm solid var(--gift-accent);
+    background: transparent;
     color: #172338;
     text-align: left;
   }
   .gift-emblem {
     display: block;
-    width: 14mm;
-    height: 14mm;
+    width: 10mm;
+    height: 10mm;
     object-fit: contain;
   }
   .voucher-gifts .gift-slogan { font: italic 9pt Georgia, serif; }
@@ -65,44 +75,101 @@
     align-items: center;
     justify-content: center;
     min-width: 0;
+    padding: 0.7mm 0;
   }
-  .gift-print-main > small { font-size: 8pt; }
+  .gift-card-headline { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 1mm 3mm; }
+  .gift-card-headline .voucher-value { white-space: nowrap; }
   #voucher-print-sheet .gift-print-main h1 {
     margin: 0 0 0.7mm;
-    font: normal 30pt/1 Georgia, serif;
+    font: normal 21pt/1 Georgia, serif;
     color: #203d66;
   }
-  #voucher-print-sheet .gift-printed-scope { font-size: 7.5pt; line-height: 1.1; max-width: 123mm; }
-  #voucher-print-sheet .gift-print-recipient { font: bold 12pt/1.12 Georgia, serif; }
+  #voucher-print-sheet .gift-printed-scope { font-size: 7pt; line-height: 1.1; max-width: 100%; }
+  #voucher-print-sheet .gift-print-recipient { font: bold 10pt/1.1 Georgia, serif; }
   .gift-print-footer {
     display: grid;
-    grid-template-columns: 42mm minmax(0, 1fr) 23mm;
+    grid-template-columns: 30mm minmax(0, 1fr) 17mm;
     column-gap: 3mm;
     text-align: left;
     align-items: end;
-    border-top: 0.25mm solid #8a9ab0;
+    border-top: 0.25mm solid var(--gift-accent);
     padding-top: 2mm;
     margin: 0;
     background: none;
   }
-  .gift-signature, .gift-print-terms { display: grid; gap: 0.4mm; font-size: 9pt; }
-  .gift-signature small, .gift-print-terms small { font-size: 8pt; line-height: 1.15; }
-  .gift-signature-line { height: 13mm; border-bottom: 0.25mm solid #31445e; }
-  .gift-print-terms { border-left: 0.25mm solid #8a9ab0; padding-left: 4mm; }
-  .gift-store-link { color: #172338; font-size: 7.5pt; overflow-wrap: anywhere; }
-  .gift-qr-link { display: block; width: 23mm; height: 23mm; }
-  .gift-store-qr { display: block; width: 23mm; height: 23mm; background: white; }
+  .gift-signature, .gift-print-terms { display: grid; gap: 0.25mm; font-size: 7.5pt; }
+  .gift-signature small, .gift-print-terms small { font-size: 7pt; line-height: 1.1; }
+  .gift-signature-line { height: 8mm; border-bottom: 0.25mm solid #31445e; }
+  .gift-print-terms { border-left: 0.25mm solid #8a9ab0; padding-left: 2mm; }
+  .gift-store-link { color: #172338; font-size: 7pt; overflow-wrap: anywhere; }
+  .gift-qr-link { display: block; width: 17mm; height: 17mm; }
+  .gift-store-qr { display: block; width: 17mm; height: 17mm; background: white; }
   #voucher-print-sheet p { margin: 0; overflow-wrap: anywhere; max-width: 100%; }
   #voucher-print-sheet .voucher-brand { font-weight: bold; letter-spacing: 0.12em; }
-  .voucher-gifts .voucher-brand { font: bold 17pt/1.1 Georgia, serif; letter-spacing: 0.22em; }
-  .voucher-gifts .voucher-value { font: bold 19pt/1.1 Georgia, serif; color: #203d66; margin-top: 1mm; }
+  .voucher-gifts .voucher-brand { font: bold 13pt/1.1 Georgia, serif; letter-spacing: 0.22em; }
+  .voucher-gifts .voucher-value { font: bold 15pt/1.1 Georgia, serif; color: #203d66; margin-top: 1mm; }
   #voucher-print-sheet .voucher-code {
-    font: bold 13pt/1.2 Consolas, monospace;
+    font: bold 12pt/1.1 Consolas, monospace;
     color: black;
     margin: 1mm 0;
     overflow-wrap: anywhere;
   }
-  .voucher-gifts .voucher-code { padding: 1mm 4mm; border: 0.3mm solid #8a9ab0; background: white; }
+  .voucher-gifts .voucher-code { padding: 0.6mm 3mm; border: 0.3mm solid var(--gift-accent); background: white; }
+  #voucher-print-sheet .gift-letter {
+    box-sizing: border-box;
+    min-height: 258mm;
+    margin: 0;
+    padding: 9mm 15mm 6mm;
+    border: 0.35mm solid var(--gift-accent);
+    border-top-width: 1.2mm;
+    display: flex;
+    flex-direction: column;
+    gap: 4mm;
+    font: 11pt/1.35 Georgia, serif;
+  }
+  #voucher-print-sheet .gift-letter header { justify-content: flex-start; padding-bottom: 2mm; }
+  #voucher-print-sheet .gift-letter header img { width: 14mm; height: 14mm; }
+  #voucher-print-sheet .gift-letter header strong { display: block; letter-spacing: 0.14em; }
+  #voucher-print-sheet .gift-letter header span { display: block; font-size: 9pt; font-style: italic; }
+  #voucher-print-sheet .gift-letter h1 { font: normal 23pt/1.1 Georgia, serif; margin: 0 0 3mm; }
+  #voucher-print-sheet .gift-letter-message p + p { margin-top: 2mm; }
+  .gift-letter-details {
+    margin: 3mm 0;
+    padding: 2mm 3mm;
+    background: #faf5e8;
+    border-left: 0.6mm solid var(--gift-accent);
+    font: 9pt/1.25 Arial, sans-serif;
+  }
+  .gift-letter-details > div { display: grid; grid-template-columns: 28mm minmax(0, 1fr); gap: 2mm; }
+  .gift-letter-details dt { font-weight: bold; }
+  .gift-letter-details dd { margin: 0; overflow-wrap: anywhere; }
+  .gift-letter-details a { color: var(--gift-navy); }
+  .gift-letter-closing { break-inside: avoid; }
+  .gift-letter-closing .gift-signature-line { max-width: 65mm; height: 10mm; }
+  .gift-letter-closing small { font: 8pt Arial, sans-serif; }
+  .gift-letter-mount { margin-top: auto; text-align: center; break-inside: avoid; }
+  .gift-letter-mount small { display: block; margin-top: 1.5mm; font: 8pt Arial, sans-serif; }
+  .gift-mount-frame {
+    position: relative;
+    box-sizing: border-box;
+    width: var(--gift-card-width);
+    height: var(--gift-card-height);
+    margin: 0 auto;
+    outline: 0.2mm dashed #b5a58e;
+    display: grid;
+    place-items: center;
+    font: italic 11pt Georgia, serif;
+  }
+  .gift-mount-slit {
+    position: absolute;
+    width: 12.7mm;
+    border-top: 0.35mm solid var(--gift-navy);
+    transform-origin: left center;
+  }
+  .gift-mount-slit.top-left { top: 9mm; left: 0; transform: rotate(-45deg); }
+  .gift-mount-slit.top-right { top: 0; left: calc(100% - 9mm); transform: rotate(45deg); }
+  .gift-mount-slit.bottom-left { bottom: 9mm; left: 0; transform: rotate(45deg); }
+  .gift-mount-slit.bottom-right { bottom: 0; left: calc(100% - 9mm); transform: rotate(-45deg); }
   .voucher-labels { font-size: 0 !important; }
   .voucher-labels .voucher-print-item {
     display: inline-flex;

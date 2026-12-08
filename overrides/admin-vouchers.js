@@ -27,6 +27,66 @@ function giftScope(item,print=false){
   return 'Produse eligibile: '+(!print||products.length===1||names.length<=120?names:codes);
 }
 
+function giftLetter(item){
+  const letter=el('section');
+  letter.className='gift-page gift-letter';
+
+  const header=el('header');
+  const emblem=el('img');
+  emblem.src='/assets/shop/emblema.webp';
+  emblem.alt='Emblema AVATOR';
+  emblem.className='gift-emblem';
+  const identity=el('div');
+  identity.append(el('strong','AVATOR'),el('span','Personalizăm idei'));
+  header.append(emblem,identity);
+
+  const message=el('div');
+  message.className='gift-letter-message';
+  message.append(el('h1','Un dar de la AVATOR'),
+    el('p',item.recipient?'Dragă '+item.recipient+',':'Dragă client AVATOR,'),
+    el('p','Îți mulțumim pentru comanda ta și pentru încrederea acordată echipei AVATOR. Sperăm să te bucuri de produsele alese și să le folosești cu drag.'),
+    el('p','Ca semn de mulțumire, ți-am pregătit un card cadou pentru o comandă viitoare. Găsești mai jos toate detaliile voucherului.'));
+
+  const details=el('dl');
+  details.className='gift-letter-details';
+  const site=el('a',new URL(giftStoreUrl).host);
+  site.href=giftStoreUrl;
+  for(const [label,value] of [
+    ['Valoare',voucherValue(item)],['Cod',item.code],['Valabilitate',giftValidity(item)],
+    ['Utilizări',giftUsage(item)],['Se aplică',giftScope(item,true)],['Magazin online',site]
+  ]){
+    const row=el('div');
+    const description=el('dd',typeof value==='string'?value:undefined);
+    if(typeof value!=='string')description.append(value);
+    row.append(el('dt',label),description);
+    details.append(row);
+  }
+  message.append(details,el('p','La finalizarea comenzii, introdu codul în câmpul „Cod de reducere”.'));
+
+  const closing=el('div');
+  closing.className='gift-letter-closing';
+  const line=el('div');
+  line.className='gift-signature-line';
+  closing.append(el('p','Îți mulțumim din suflet,'),el('strong','Echipa AVATOR'),
+    el('p','Reprezentată de domnul administrator, BULIGĂ Nelu-Remus'),
+    line,el('small','Semnătură și ștampilă'));
+
+  const mount=el('div');
+  mount.className='gift-letter-mount';
+  const frame=el('div');
+  frame.className='gift-mount-frame';
+  frame.append(el('span','Poziționează aici cardul cadou'));
+  for(const corner of ['top-left','top-right','bottom-left','bottom-right']){
+    const slit=el('i');
+    slit.className='gift-mount-slit '+corner;
+    frame.append(slit);
+  }
+  mount.append(frame,el('small','Taie cele patru linii oblice și prinde colțurile cardului.'));
+
+  letter.append(header,message,closing,mount);
+  return letter;
+}
+
 function printedGift(card,item,brand,value,code){
   const header=el('header');
   const slogan=el('div','Personalizăm idei');
@@ -41,15 +101,18 @@ function printedGift(card,item,brand,value,code){
 
   const main=el('div');
   main.className='gift-print-main';
-  main.append(el('h1','Card cadou'));
+  const headline=el('div');
+  headline.className='gift-card-headline';
+  headline.append(el('h1','Card cadou'),value);
+  main.append(headline);
   if(item.recipient){
-    const recipient=el('p',item.recipient);
+    const recipient=el('p','Pentru '+item.recipient);
     recipient.className='gift-print-recipient';
-    main.append(el('small','Dăruit pentru'),recipient);
+    main.append(recipient);
   }
   const scope=el('p',giftScope(item,true));
   scope.className='gift-printed-scope';
-  main.append(value,code,scope);
+  main.append(code,scope);
 
   const signature=el('div');
   signature.className='gift-signature';
@@ -61,7 +124,7 @@ function printedGift(card,item,brand,value,code){
   const terms=el('div');
   terms.className='gift-print-terms';
   terms.append(el('strong','Valabilitate'),el('span',giftValidity(item)),el('strong',giftUsage(item)),
-    el('small','Folosește codul la finalizarea comenzii, în câmpul „Cod de reducere”.'));
+    el('small','Aplică la „Cod de reducere”.'));
 
   const site=el('a',new URL(giftStoreUrl).host);
   site.href=giftStoreUrl;
@@ -99,7 +162,12 @@ async function printVouchers(items,gift=false){
     if(gift)printedGift(card,item,brand,value,code);
     else card.append(brand,value,code);
     card.className='voucher-print-item';
-    sheet.append(card);
+    if(gift){
+      const page=el('section');
+      page.className='gift-page gift-card-page';
+      page.append(card);
+      sheet.append(page,giftLetter(item));
+    }else sheet.append(card);
   }
   if(gift){
     try{
@@ -146,7 +214,7 @@ function giftCard(item){
   );
   if(item.state!=='cancelled'){
     actions.append(
-      fiscalButton('Tipărește cardul 10 × 15 cm',()=>printVouchers([item],true)),
+      fiscalButton('Tipărește cardul și scrisoarea',()=>printVouchers([item],true)),
       fiscalButton('Editează',()=>editGift(item)),
       giftAction(item,item.state==='paused'?'Reactivează':'Oprește','PATCH',item.state==='paused'?'active':'paused'),
       giftAction(item,'Anulează','PATCH','cancelled','Anulezi definitiv acest card cadou?')
