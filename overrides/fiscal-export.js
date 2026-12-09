@@ -116,7 +116,7 @@ async function addFiscalPdfPage(pdf,draw) {
   page.drawImage(await pdf.embedJpg(await blob.arrayBuffer()),{x:0,y:0,width:595.28,height:841.89});
 }
 
-async function fiscalReportPdf(kind,{from,to,rows}) {
+async function fiscalReportPdf(kind,{from,to,rows,statusLabel,invoiceStatus}) {
   const pdf=await PDFLib.PDFDocument.create();
   const title=kind==='invoice'?'Registru facturi':'Registru chitanțe';
   const date=value=>value?value.split('-').reverse().join('.'):'—';
@@ -131,7 +131,8 @@ async function fiscalReportPdf(kind,{from,to,rows}) {
     const d=fiscalCanvas();
     d.text('AVATOR',26,28,10,true);
     d.text(title,26,49,22,true);
-    d.text(from||to?'Perioada: '+date(from)+' – '+date(to):'Perioada: toate datele',26,82,11);
+    const period=from||to?'Perioada: '+date(from)+' – '+date(to):'Perioada: toate datele';
+    d.text(period+(statusLabel?' · '+statusLabel:''),26,82,11,false,568);
     d.text('Documente: '+rows.length+'   ·   Emise: '+issued.length+'   ·   Total emise: '+fiscalMoney(total),26,103,10,true,568);
     let y=133;
     const rowBox=(at,height)=>{
@@ -155,7 +156,7 @@ async function fiscalReportPdf(kind,{from,to,rows}) {
     d.text('Pagina '+(page+1)+' / '+pages,26,824,8);
     await addFiscalPdfPage(pdf,d);
   }
-  fiscalDownload(await pdf.save(),'application/pdf','Raport-'+(kind==='invoice'?'facturi':'chitante')+'-'+(from||'inceput')+'-'+(to||'prezent')+'.pdf');
+  fiscalDownload(await pdf.save(),'application/pdf','Raport-'+(kind==='invoice'?'facturi':'chitante')+(invoiceStatus?'-'+invoiceStatus:'')+'-'+(from||'inceput')+'-'+(to||'prezent')+'.pdf');
 }
 
 async function fiscalPdf(doc,order,attachment=false) {

@@ -82,6 +82,12 @@ function fiscalPage(kind,root,registry) {
       <h2>${fiscalLabels[kind]} pe perioadă</h2>
       <form class="fiscal-range">
         ${fiscalInput('from','De la','type="date"')}${fiscalInput('to','Până la','type="date"')}
+        ${invoice?`<label>Starea facturilor<select name="invoiceStatus">
+          <option value="current">Emise și ciorne</option>
+          <option value="issued">Doar emise</option>
+          <option value="void">Doar anulate</option>
+          <option value="all">Toate, inclusiv anulate</option>
+        </select></label>`:''}
         <button class="outline" type="submit">Aplică perioada</button>
         <button class="outline" type="button" data-export>Descarcă raport CSV</button>
         <button class="outline" type="button" data-export-pdf>Descarcă raport PDF</button>
@@ -146,7 +152,7 @@ function fiscalPage(kind,root,registry) {
     finally{if(sequence===searchVersion)orderApply.disabled=!orderSelect.value;}
   });
   const lineList=form.querySelector('[data-lines]');
-  let editing, orderId, rows=[], orderDiscount, quoteVersion=0, quoteTimer;
+  let editing, orderId, orderDiscount, quoteVersion=0, quoteTimer;
   const estimate=()=>{
     if(!invoice)return;
     const total=fiscalSum(fiscalLines(readLines()),'gross');
@@ -283,18 +289,25 @@ function fiscalPage(kind,root,registry) {
       doc?.id?'Editează ciorna':single+' nouă';
     form.elements.date.focus();
   }
+  let registerVersion=0;
   async function load(){
     const filters=new URLSearchParams(new FormData(range));filters.set('kind',kind);
+    const selection=invoice?range.elements.invoiceStatus:null;
+    const invoiceStatus=selection?.value;
+    const statusLabel=selection?.selectedOptions[0]?.textContent;
+    filters.delete('invoiceStatus');
     const accessKey=key;
+    const version=++registerVersion;
     state.textContent='Se încarcă registrul…';
     try {
       const result=await fiscalData('?'+filters);
-      if(accessKey!==key||workspace.hidden)return;
-      rows=result;
+      if(accessKey!==key||workspace.hidden||registerVersion!==version)return;
+      const rows=!invoice||invoiceStatus==='all'?result:result.filter(doc=>
+        invoiceStatus==='current'?doc.status!=='void':doc.status===invoiceStatus);
       list.replaceChildren(...rows.map(documentCard));
-      state.textContent=rows.length?rows.length+' documente în perioada selectată.':'Nu există documente în perioada selectată.';
-      return {from:filters.get('from'),to:filters.get('to'),rows:result};
-    } catch(e){ state.textContent=e.message;return false; }
+      state.textContent=rows.length?rows.length+' documente pentru filtrele selectate.':'Nu există documente pentru filtrele selectate.';
+      return {from:filters.get('from'),to:filters.get('to'),rows,statusLabel,invoiceStatus};
+    } catch(e){if(registerVersion===version)state.textContent=e.message;return false;}
   }
   function documentCard(doc){
     const card=el('article');
@@ -327,33 +340,35 @@ function fiscalPage(kind,root,registry) {
         if(editing===doc.id)form.hidden=true;
       }));
       buttons.append(action('Șterge ciorna',async()=>{
-        if(!confirm('Ștergi această ciornă?'))return;
+        if(!confirm(invoice?'Ștergi definitiv această ciornă fără număr?':'Ștergi această ciornă?'))return;
         await fiscalData('','DELETE',{id:doc.id});if(editing===doc.id)form.hidden=true;await load();
       }));
     }
     if(doc.status==='issued'){
       buttons.append(action('Marchează anulat',async()=>{
-        if(!confirm('Marchezi documentul anulat în registrul intern? Confirmă doar dacă nu a fost transmis.'))return;
+        if(!confirm(invoice?'Anulezi factura? Numărul rămâne în evidență. Confirmă doar dacă factura nu a fost transmisă.':'Marchezi documentul anulat în registrul intern? Confirmă doar dacă nu a fost transmis.'))return;
         await fiscalData('','POST',{id:doc.id,action:'void'});await load();
       }));
     }
     card.append(buttons);return card;
   }
-  function exportRows(){
+  function exportRows({rows,invoiceStatus}){
     const quote=value=>{
       const str=String(value??'');
       return '"'+(/^[=+@\-\t\r]/.test(str)?"'":'')+str.replaceAll('"','""')+'"';
     };
     const lines=[['Serie','Număr','Dată','Stare','Client','CIF',...(invoice?['Cod reducere','Reducere RON']:[]),'Total RON'],
       ...rows.map(doc=>[doc.series,doc.number,doc.date,{draft:'Ciornă',issued:'Emis',void:'Anulat'}[doc.status],doc.value.buyer.name,doc.value.buyer.cif,...(invoice?[doc.value.discount?.code||'',((doc.value.discount?.amount||0)/100).toFixed(2).replace('.',',')]:[]),(doc.value.amount/100).toFixed(2).replace('.',',')])];
-    fiscalDownload('\ufeff'+lines.map(line=>line.map(quote).join(';')).join('\r\n'),'text/csv;charset=utf-8','Raport-'+kind+'-'+todayFiscal()+'.csv');
+    fiscalDownload('\ufeff'+lines.map(line=>line.map(quote).join(';')).join('\r\n'),'text/csv;charset=utf-8','Raport-'+kind+(invoiceStatus?'-'+invoiceStatus:'')+'-'+todayFiscal()+'.csv');
   }
   root.querySelector('[data-new]').addEventListener('click',()=>{picker.hidden=true;open();});
   form.addEventListener('input',()=>{dirty=true;});
   root.querySelector('[data-close]').addEventListener('click',()=>{form.hidden=true;});
   range.addEventListener('submit',event=>{event.preventDefault();load();});
+  if(invoice)range.elements.invoiceStatus.addEventListener('change',load);
   registry.querySelector('[data-export]').addEventListener('click',async ()=>{
-    if(await load())exportRows();
+    const report=await load();
+    if(report)exportRows(report);
   });
   registry.querySelector('[data-export-pdf]').addEventListener('click',async event=>{
     const button=event.currentTarget;
@@ -384,8 +399,8 @@ function fiscalPage(kind,root,registry) {
     }catch(e){editorStatus.textContent=e.message;}
     finally{button.disabled=false;}
   });
-  return {open,load,clear(){catalogRequest=null;searchVersion++;quoteVersion++;clearTimeout(quoteTimer);form.reset();form.hidden=true;picker.hidden=true;orderSearch.reset();orderSelect.replaceChildren();orderStatus.textContent='';
-    list.replaceChildren();rows=[];state.textContent='';editorStatus.textContent='';}};
+  return {open,load,clear(){registerVersion++;range.reset();catalogRequest=null;searchVersion++;quoteVersion++;clearTimeout(quoteTimer);form.reset();form.hidden=true;picker.hidden=true;orderSearch.reset();orderSelect.replaceChildren();orderStatus.textContent='';
+    list.replaceChildren();state.textContent='';editorStatus.textContent='';}};
 }
 
 const invoicePage=fiscalPage('invoice',byId('invoice-page'),byId('invoice-registry'));
