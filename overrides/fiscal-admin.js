@@ -194,15 +194,18 @@ function fiscalPage(kind,root,registry) {
 
     const title=product.querySelector('[data-field=title]');
     const code=product.querySelector('[data-field=code]');
+    const manual=product.querySelector('[data-manual-description]');
     const normalize=value=>value.toLocaleLowerCase('ro').normalize('NFD').replace(/\p{Diacritic}/gu,'');
     let items;
     function render(){
       const query=normalize(search.value.trim());
-      const matches=items.filter(item=>normalize(item.title+' '+item.code).includes(query));
-      select.replaceChildren(new Option(matches.length?'Alege un produs sau completează manual':'Niciun produs găsit',''),
+      const selected=code.value.trim().toUpperCase();
+      const matches=items.filter(item=>item.code===selected||normalize(item.title+' '+item.code).includes(query));
+      select.replaceChildren(new Option('Introducere manuală',''),
         ...matches.map(item=>new Option(item.title+' · '+item.code,item.code)));
-      select.value=matches.some(item=>item.code===code.value.trim().toUpperCase())?code.value.trim().toUpperCase():'';
-      select.disabled=!matches.length;
+      select.value=matches.some(item=>item.code===selected)?selected:'';
+      select.disabled=false;
+      manual.hidden=Boolean(select.value);
     }
     const load=()=>{
       if(items)return;
@@ -218,12 +221,13 @@ function fiscalPage(kind,root,registry) {
     };
     search.addEventListener('focus',load);
     search.addEventListener('input',()=>{if(items)render();});
-    code.addEventListener('input',()=>{if(items)render();});
+    title.addEventListener('input',()=>{code.value='';});
     select.addEventListener('change',()=>{
       const item=items.find(entry=>entry.code===select.value);
-      if(!item)return;
-      title.value=item.title;
-      code.value=item.code;
+      if(item)title.value=item.title;
+      code.value=item?.code||'';
+      render();
+      if(!item)title.focus();
       dirty=true;
       estimate();
     });
@@ -233,8 +237,15 @@ function fiscalPage(kind,root,registry) {
     if(lineList.children.length>=32)return;
     const box=el('div');box.className='fiscal-line';
     const product=el('div');
+    const manual=el('div');
+    manual.dataset.manualDescription='';
+    const code=el('input');
+    code.type='hidden';
+    code.dataset.field='code';
+    code.value=line.code??'';
+    product.append(manual,code);
     for(const [field,label,opts] of [
-      ['title','Produs / serviciu','required maxlength="180"'],['code','Cod produs (pentru vouchere dedicate)','maxlength="32"'],['unit','UM','required maxlength="12"'],
+      ['title','Denumire pe factură','required maxlength="180"'],['unit','UM','required maxlength="12"'],
       ['quantity','Cantitate','required type="number" min=".001" max="100000" step=".001"'],
       ['price','Preț fără TVA (lei)','required type="number" min="-1000000" max="1000000" step=".01"'],
       ['rate','TVA %','required type="number" min="0" max="100" step=".01"']
@@ -245,7 +256,7 @@ function fiscalPage(kind,root,registry) {
       for(const attr of parsed.attributes)input.setAttribute(attr.name,attr.value);
       input.value=field==='price'?(line.price===null?'':line.price/100):(line[field]??'');
       fieldLabel.append(input);
-      if(field==='code'||field==='title')product.append(fieldLabel);
+      if(field==='title')manual.append(fieldLabel);
       else box.append(fieldLabel);
     }
     const remove=fiscalButton('Scoate',()=>{box.remove();estimate();});
