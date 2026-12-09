@@ -69,7 +69,6 @@ function fiscalPage(kind,root,registry) {
         <div data-lines></div><button class="outline" type="button" data-add-line>Adaugă poziție</button>
         <div class="fields">
           ${fiscalInput('discountCode','Cod de reducere','maxlength="32" autocomplete="off"')}
-          <div data-discount-email>${fiscalInput('discountEmail','E-mailul clientului pentru cod','type="email" maxlength="150"')}</div>
         </div>
         <p data-discount-status role="status"></p>
         <p data-estimate role="status"></p><label>Mențiuni<textarea name="notes" maxlength="500" rows="2"></textarea></label>`
@@ -165,12 +164,10 @@ function fiscalPage(kind,root,registry) {
     }
     show();
     if(!code)return;
-    const email=form.elements.discountEmail.value.trim();
-    if(!email){status.textContent='Completează e-mailul clientului pentru verificarea codului.';return;}
     status.textContent='Se verifică reducerea…';
     quoteTimer=setTimeout(async()=>{
       try{
-        const {discount}=await fiscalData('/reducere','POST',{code,email,lines:readLines()});
+        const {discount}=await fiscalData('/reducere','POST',{code,lines:readLines()});
         if(version!==quoteVersion||form.hidden||!discount)return;
         status.textContent='Reducere '+discount.code+': '+fiscalMoney(discount.amount);
         show(discount.amount);
@@ -182,6 +179,55 @@ function fiscalPage(kind,root,registry) {
       const input=name=>row.querySelector('[data-field='+name+']').value;
       return {title:input('title'),code:input('code'),unit:input('unit'),quantity:Number(input('quantity')),price:Math.round(Number(input('price'))*100),rate:Number(input('rate'))};
     });
+  }
+  let catalogRequest;
+  function addCatalogPicker(product){
+    const search=el('input');
+    search.type='search';
+    search.placeholder='Denumire sau cod';
+    const searchLabel=el('label','Caută în catalog');
+    searchLabel.append(search);
+    const select=el('select');
+    const selectLabel=el('label','Alege produsul din catalog');
+    selectLabel.append(select);
+    product.prepend(searchLabel,selectLabel);
+
+    const title=product.querySelector('[data-field=title]');
+    const code=product.querySelector('[data-field=code]');
+    const normalize=value=>value.toLocaleLowerCase('ro').normalize('NFD').replace(/\p{Diacritic}/gu,'');
+    let items;
+    function render(){
+      const query=normalize(search.value.trim());
+      const matches=items.filter(item=>normalize(item.title+' '+item.code).includes(query));
+      select.replaceChildren(new Option(matches.length?'Alege un produs sau completează manual':'Niciun produs găsit',''),
+        ...matches.map(item=>new Option(item.title+' · '+item.code,item.code)));
+      select.value=matches.some(item=>item.code===code.value.trim().toUpperCase())?code.value.trim().toUpperCase():'';
+      select.disabled=!matches.length;
+    }
+    const load=()=>{
+      if(items)return;
+      select.disabled=true;
+      select.replaceChildren(new Option('Se încarcă produsele…',''));
+      catalogRequest??=productsApi().then(products=>products.filter(item=>!item.archived)).catch(error=>{
+        catalogRequest=null;
+        throw error;
+      });
+      catalogRequest.then(products=>{items=products;render();}).catch(()=>{
+        select.replaceChildren(new Option('Catalog indisponibil. Revino în câmpul de căutare pentru a reîncerca.',''));
+      });
+    };
+    search.addEventListener('focus',load);
+    search.addEventListener('input',()=>{if(items)render();});
+    code.addEventListener('input',()=>{if(items)render();});
+    select.addEventListener('change',()=>{
+      const item=items.find(entry=>entry.code===select.value);
+      if(!item)return;
+      title.value=item.title;
+      code.value=item.code;
+      dirty=true;
+      estimate();
+    });
+    load();
   }
   function addLine(line={title:'',unit:'buc',quantity:1,price:0,rate:0}){
     if(lineList.children.length>=32)return;
@@ -203,6 +249,7 @@ function fiscalPage(kind,root,registry) {
       else box.append(fieldLabel);
     }
     const remove=fiscalButton('Scoate',()=>{box.remove();estimate();});
+    addCatalogPicker(product);
     box.prepend(product);box.append(remove);lineList.append(box);estimate();
   }
   function open(doc,order){
@@ -213,10 +260,8 @@ function fiscalPage(kind,root,registry) {
       words:value?.words,amount:value?.amount===undefined?'':value.amount/100});
     if(invoice) {
       orderDiscount=orderId?value?.discount:null;
-      setFiscalForm(form,{discountCode:value?.discount?.code,discountEmail:value?.discount?.email});
+      setFiscalForm(form,{discountCode:value?.discount?.code});
       form.elements.discountCode.readOnly=Boolean(orderId);
-      form.elements.discountEmail.disabled=Boolean(orderId);
-      form.querySelector('[data-discount-email]').hidden=Boolean(orderId);
       lineList.replaceChildren();
       const saved=value?.lines??[];
       const base=value?.discount?.lineCount?saved.slice(0,-value.discount.lineCount):saved;
@@ -312,7 +357,6 @@ function fiscalPage(kind,root,registry) {
     form.querySelector('[data-add-line]').addEventListener('click',()=>addLine());
     lineList.addEventListener('input',estimate);
     form.elements.discountCode.addEventListener('input',estimate);
-    form.elements.discountEmail.addEventListener('input',estimate);
   }
   form.addEventListener('submit',async event=>{
     event.preventDefault();
@@ -322,14 +366,14 @@ function fiscalPage(kind,root,registry) {
     buyer.country=buyer.country.trim().toUpperCase();
     try{
       await fiscalData('','PUT',{kind,id:editing,date:data.date,due:data.due,notes:data.notes,orderId,buyer,
-        discountCode:data.discountCode,discountEmail:data.discountEmail,lines:invoice?readLines():[],amount:invoice?undefined:Math.round(Number(data.amount)*100),reason:data.reason,words:data.words});
+        discountCode:data.discountCode,lines:invoice?readLines():[],amount:invoice?undefined:Math.round(Number(data.amount)*100),reason:data.reason,words:data.words});
       form.hidden=true;dirty=false;
       editorStatus.replaceChildren(document.createTextNode('Ciorna a fost salvată. '),
         fiscalButton('Deschide registrul pentru emitere',()=>jumpToRegistry(kind)));
     }catch(e){editorStatus.textContent=e.message;}
     finally{button.disabled=false;}
   });
-  return {open,load,clear(){searchVersion++;quoteVersion++;clearTimeout(quoteTimer);form.reset();form.hidden=true;picker.hidden=true;orderSearch.reset();orderSelect.replaceChildren();orderStatus.textContent='';
+  return {open,load,clear(){catalogRequest=null;searchVersion++;quoteVersion++;clearTimeout(quoteTimer);form.reset();form.hidden=true;picker.hidden=true;orderSearch.reset();orderSelect.replaceChildren();orderStatus.textContent='';
     list.replaceChildren();rows=[];state.textContent='';editorStatus.textContent='';}};
 }
 

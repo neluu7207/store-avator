@@ -412,7 +412,7 @@ async function quoteFiscalDiscount(env,lines,rawCode,rawEmail,order){
   let target=order?.discount||0, products=[], promotion={}, email='';
   if(!order){
     email=shopText(rawEmail,150).toLowerCase();
-    if(!emailAddress.test(email))throw Error('Introdu e-mailul clientului pentru verificarea codului.');
+    if(email&&!emailAddress.test(email))throw Error('E-mailul clientului este invalid.');
     promotion=await resolvePromotion(env,await shopSettings(env),code,email);
     products=promotion.productCodes||[];
     if(!promotion.percent&&!promotion.amountCents)throw Error('Codul de reducere nu este disponibil.');
@@ -703,7 +703,7 @@ const promotionUses = `(
     FROM fiscal_documents WHERE kind='invoice' AND status IN ('issued','void') AND json_extract(value,'$.discount.manual')=1
 )`;
 const usedPromotion = 'FROM '+promotionUses+' WHERE code=?';
-const promotionEmail = '(email_hash=? OR email=?)';
+const promotionEmail = "(email_hash=? OR (email<>'' AND email=?))";
 
 async function resolvePromotion(env,settings,code,email) {
   if (!code) return {percent:0,managed:false};
@@ -721,7 +721,7 @@ async function resolvePromotion(env,settings,code,email) {
   if (!promotion.starts_at) return {percent:promotion.state==='active'?promotion.percent:0,managed:false};
   if (promotion.state!=='active' || promotion.starts_at>now || promotion.ends_at<=now) return {percent:0,managed:true};
   const usage=await env.DB.prepare('SELECT count(*) AS uses, max(CASE WHEN '+promotionEmail+' THEN 1 ELSE 0 END) AS used '+usedPromotion)
-    .bind(await shopHash(email.toLowerCase()),email.toLowerCase(),code).first();
+    .bind(email?await shopHash(email.toLowerCase()):null,email.toLowerCase(),code).first();
   return {percent:usage.uses<promotion.max_uses&&!usage.used?promotion.percent:0,managed:true};
 }
 
@@ -736,7 +736,7 @@ async function promotionGuard(discount){
   return {sql:" AND EXISTS (SELECT 1 FROM shop_promotions p WHERE p.code=? AND p.state='active' "+
       'AND p.starts_at<=? AND p.ends_at>? AND p.percent=? AND (SELECT count(*) '+usedPromotion+')<p.max_uses '+
       'AND NOT EXISTS (SELECT 1 '+usedPromotion+' AND '+promotionEmail+'))',
-    params:[code,now,now,percent,code,code,await shopHash(email.toLowerCase()),email.toLowerCase()]};
+    params:[code,now,now,percent,code,code,email?await shopHash(email.toLowerCase()):null,email.toLowerCase()]};
 }
 
 async function completePromotionOrder(env,id,data) {
