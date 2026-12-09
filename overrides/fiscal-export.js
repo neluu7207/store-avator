@@ -126,7 +126,7 @@ async function fiscalReportPdf(kind,{from,to,rows}) {
   const perPage=21;
   const pages=Math.max(1,Math.ceil(rows.length/perPage));
   const cols=[26,118,184,404,467,594];
-  const headings=['Serie / număr','Dată','Client / CIF','Stare','Total'];
+  const headings=['Serie / număr','Dată',kind==='invoice'?'Client / CIF / cod reducere':'Client / CIF','Stare','Total'];
   for(let page=0;page<pages;page++){
     const d=fiscalCanvas();
     d.text('AVATOR',26,28,10,true);
@@ -145,7 +145,8 @@ async function fiscalReportPdf(kind,{from,to,rows}) {
       d.text(fiscalNumber(row),cols[0]+5,y+5,8,true,84);
       d.text(date(row.date),cols[1]+5,y+5,8,false,58);
       d.text(row.value.buyer.name,cols[2]+5,y+5,9,false,211);
-      if(row.value.buyer.cif)d.text('CIF: '+row.value.buyer.cif,cols[2]+5,y+17,8,false,211);
+      const detail=[row.value.buyer.cif&&'CIF: '+row.value.buyer.cif,row.value.discount?.code&&'Cod: '+row.value.discount.code].filter(Boolean).join(' · ');
+      if(detail)d.text(detail,cols[2]+5,y+17,8,false,211);
       d.text(labels[row.status],cols[3]+5,y+5,8,false,55);
       d.text(fiscalMoney(row.value.amount),cols[4]+5,y+5,9,true,118);
       y+=30;
@@ -178,6 +179,7 @@ async function fiscalPdf(doc,order,attachment=false) {
         d.fill(left+1,top+5,width-2,76,theme.cream);
         d.text(copy.toLocaleUpperCase('ro'),inner,top+15,8,true,220,theme.gold);
         d.text('CHITANȚĂ',inner,top+29,25,true,240,theme.ink,theme.display);
+        if(value.discount?.code)d.text('Cod reducere: '+value.discount.code+' · '+fiscalMoney(value.discount.amount),49,123,8,true,350,theme.ink);
         if(status)d.text(status,inner,top+59,8,true,180,theme.red);
         fiscalBrand(d,logo,395,top+17,160,40,profile);
         d.text(fiscalNumber(doc)+'  ·  '+documentDate(doc.date),395,top+61,9,true,171,theme.muted);
@@ -292,14 +294,14 @@ async function fiscalPdf(doc,order,attachment=false) {
   fiscalDownload(bytes,'application/pdf',name);
 }
 
-function orderDocumentLines(order) {
+function orderDocumentLines(order,includeDiscount=true) {
   const lines=order.data.items.map(line=>{
     const unit=Math.round((line.subtotal??0)/line.quantity);
     const quantity=line.quantity;
-    return {title:line.title+(line.subtotal!==null&&unit*quantity!==line.subtotal?' · '+quantity+' buc.':''),quantity:line.subtotal!==null&&unit*quantity!==line.subtotal?1:quantity,
+    return {code:line.originalCode||line.code,title:line.title+(line.subtotal!==null&&unit*quantity!==line.subtotal?' · '+quantity+' buc.':''),quantity:line.subtotal!==null&&unit*quantity!==line.subtotal?1:quantity,
       unit:'buc',price:line.subtotal===null?null:unit*quantity!==line.subtotal?line.subtotal:unit,rate:0,unknown:line.subtotal===null};
   });
-  const extras=[['Împachetare',order.data.packaging?.fee],['Transport',order.data.shipping],['Reducere',-(order.data.discount||0)]];
+  const extras=[['Împachetare',order.data.packaging?.fee],['Transport',order.data.shipping],[order.data.discountCode?'Reducere · '+order.data.discountCode:'Reducere',includeDiscount?-(order.data.discount||0):0]];
   for(const [title,price] of extras)if(price)lines.push({title,quantity:1,unit:'serviciu',price,rate:0});
   return lines;
 }
@@ -313,7 +315,8 @@ function orderNoteDocument(order){
 }
 
 function fiscalXml(doc) {
-  const {profile,buyer,due,notes}=doc.value;
+  const {profile,buyer,due,discount}=doc.value;
+  const notes=[doc.value.notes,discount?.code?'Cod de reducere: '+discount.code:''].filter(Boolean).join(' · ');
   const lines=fiscalLines(doc.value.lines);
   if (!lines.length || !profile.cif || !buyer.country || !profile.country || !lines.some(line=>line.price>=0) || doc.value.amount<0) {
     throw Error('Exportul XML acceptă facturi obișnuite cu total pozitiv sau zero. Verifică datele și folosește un document de corecție pentru totaluri negative.');

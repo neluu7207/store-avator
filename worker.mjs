@@ -353,12 +353,96 @@ function documentTotals(lines) {
   return {net,vat,gross:net+vat};
 }
 
+function readFiscalLines(input){
+  return Array.isArray(input)?input.map(line=>({
+    title:shopText(line?.title,180),quantity:line?.quantity,price:line?.price,rate:line?.rate,
+    unit:shopText(line?.unit,12)||'buc',code:shopCode(line?.code)
+  })):[];
+}
+
+const validFiscalLines=lines=>lines.length>0&&lines.length<=32&&lines.every(line=>
+  line.title&&Number.isFinite(line.quantity)&&line.quantity>0&&line.quantity<=100000&&
+  Number.isInteger(line.price)&&Math.abs(line.price)<=100000000&&Number.isFinite(line.rate)&&line.rate>=0&&line.rate<=100);
+
+function fiscalDiscountLines(lines,code,target,products=[]){
+  const rates=new Map();
+  for(const line of lines){
+    const net=Math.round(line.quantity*line.price);
+    const group=rates.get(line.rate)||{net:0,eligible:0};
+    group.net+=net;
+    if(net>0&&(!products.length||products.includes(line.code)))group.eligible+=net;
+    rates.set(line.rate,group);
+  }
+  const groups=[...rates].map(([rate,{net,eligible}])=>{
+    const limit=Math.max(0,Math.min(net,eligible));
+    const gross=amount=>amount+Math.round(amount*rate/100);
+    const saved=discount=>gross(net)-gross(net-discount);
+    return {rate,limit,saved,capacity:saved(limit)};
+  }).filter(group=>group.capacity>0);
+  const maximum=groups.reduce((sum,group)=>sum+group.capacity,0);
+  if(!maximum||!target)return [];
+  let remaining=Math.min(maximum,target), capacity=maximum;
+  return groups.flatMap(group=>{
+    const share=Math.round(remaining*group.capacity/capacity);
+    let low=0, high=group.limit;
+    while(low<high){
+      const middle=Math.ceil((low+high)/2);
+      if(group.saved(middle)<=share)low=middle;
+      else high=middle-1;
+    }
+    remaining-=group.saved(low);
+    capacity-=group.capacity;
+    return low?[{title:'Reducere · '+code,unit:'serviciu',quantity:1,price:-low,rate:group.rate}]:[];
+  });
+}
+
+function fiscalOrderValue(value,order,isDraft){
+  const code=shopCode(order?.discountCode);
+  if(!code||value.discount)return value;
+  const lines=value.lines||[];
+  const last=lines.at(-1);
+  const hasLine=last?.title==='Reducere'&&last.quantity===1&&last.price===-order.discount;
+  return {...value,lines:hasLine?[...lines.slice(0,-1),{...last,title:'Reducere · '+code}]:lines,
+    discount:{code,amount:order.discount||0,lineCount:isDraft&&hasLine?1:0,manual:false}};
+}
+
+async function quoteFiscalDiscount(env,lines,rawCode,rawEmail,order){
+  const code=shopCode(order?order.discountCode:rawCode);
+  if(!code)return {lines,discount:null};
+  let target=order?.discount||0, products=[], promotion={}, email='';
+  if(!order){
+    email=shopText(rawEmail,150).toLowerCase();
+    if(!emailAddress.test(email))throw Error('Introdu e-mailul clientului pentru verificarea codului.');
+    promotion=await resolvePromotion(env,await shopSettings(env),code,email);
+    products=promotion.productCodes||[];
+    if(!promotion.percent&&!promotion.amountCents)throw Error('Codul de reducere nu este disponibil.');
+    const eligible=products.length?lines.filter(line=>products.includes(line.code)&&line.price>0):lines;
+    const base=documentTotals(eligible).gross;
+    target=promotion.amountCents?Math.min(base,promotion.amountCents):Math.round(base*promotion.percent/100);
+    if(target<=0)throw Error('Factura trebuie să includă poziții eligibile cu valoare pozitivă.');
+  }
+  const allowances=fiscalDiscountLines(lines,code,target,products);
+  const priced=[...lines,...allowances];
+  const amount=documentTotals(lines).gross-documentTotals(priced).gross;
+  if(order&&amount!==target)throw Error('Pozițiile facturii trebuie să permită aceeași reducere ca în comandă.');
+  if(!order&&!amount)throw Error('Reducerea calculată este sub valoarea minimă pentru pozițiile facturii.');
+  return {lines:priced,discount:{code,amount,lineCount:allowances.length,manual:!order,email,
+    gift:!!promotion.gift,managed:!!promotion.managed,percent:promotion.percent||0,revision:promotion.revision||0}};
+}
+
 async function fiscalDocuments(request,env) {
   const {pathname,origin,searchParams} = new URL(request.url);
   if (request.headers.has('origin') && request.headers.get('origin') !== origin) return error('Sursă nepermisă.',403);
   if (!await allowed(request,env)) return error('Acces de administrator necesar.',401);
   const [route,id] = pathname.split('/').slice(4);
   const method=request.method;
+  if(route==='reducere'&&method==='POST'){
+    const data=await parse(request);
+    const lines=readFiscalLines(data?.lines);
+    if(!validFiscalLines(lines))return error('Completează pozițiile facturii înainte de verificarea codului.',400);
+    try{return json(await quoteFiscalDiscount(env,lines,data.code,data.email,null));}
+    catch(cause){return error(cause.message,400);}
+  }
   if (route==='imagine') return fiscalBrandImage(request,env,id);
   if (route==='comenzi' && method==='GET' && !id) {
     const query=shopText(searchParams.get('q'),100).toLowerCase();
@@ -417,9 +501,9 @@ async function fiscalDocuments(request,env) {
   if (method==='GET') {
     const kind=searchParams.get('kind'), from=searchParams.get('from')||'0001-01-01', to=searchParams.get('to')||'9999-12-31';
     if (!fiscalKinds.includes(kind) || !fiscalDate.test(from) || !fiscalDate.test(to) || from>to) return error('Verifică perioada.',400);
-    const {results}=await env.DB.prepare('SELECT * FROM fiscal_documents WHERE kind=? AND date BETWEEN ? AND ? ORDER BY date DESC, number DESC, created_at DESC')
+    const {results}=await env.DB.prepare('SELECT d.*,o.data AS order_data FROM fiscal_documents d LEFT JOIN shop_orders o ON o.id=d.order_id WHERE d.kind=? AND d.date BETWEEN ? AND ? ORDER BY d.date DESC,d.number DESC,d.created_at DESC')
       .bind(kind,from,to).all();
-    return json(results.map(row=>({...row,value:JSON.parse(row.value)})));
+    return json(results.map(({order_data,...row})=>({...row,value:row.kind==='invoice'?fiscalOrderValue(JSON.parse(row.value),JSON.parse(order_data),row.status==='draft'):JSON.parse(row.value)})));
   }
   if (!['PUT','POST','DELETE'].includes(method)) return error('Metodă nepermisă.',405);
   const data=await parse(request);
@@ -442,37 +526,51 @@ async function fiscalDocuments(request,env) {
         !value.buyer.name || (row.kind==='invoice' && (!value.buyer.address || !value.buyer.city || !value.buyer.county || !/^[A-Z]{2}$/.test(value.buyer.country)))) {
       return error('Completează datele firmei și datele clientului înainte de emitere.',400);
     }
+    let guard={sql:'',params:[]};
+    if(value.discount?.manual){
+      const {code,email,lineCount}=value.discount;
+      try{
+        const {discount}=await quoteFiscalDiscount(env,value.lines.slice(0,-lineCount),code,email,null);
+        if(JSON.stringify(discount)!==JSON.stringify(value.discount))throw Error('Reducerea s-a schimbat.');
+        guard=await promotionGuard(discount);
+      }catch{
+        return error('Codul de reducere nu mai este disponibil sau s-a modificat. Redeschide ciorna și verifică reducerea.',409);
+      }
+    }
     const series=profile[row.kind+'Series'], next=profile[row.kind+'Next'];
     const result=await env.DB.prepare(
       "UPDATE fiscal_documents AS d SET status='issued',series=?,number=MAX(?,COALESCE((SELECT MAX(number)+1 FROM fiscal_documents WHERE kind=d.kind AND series=?),1)),value=? "+
-      "WHERE id=? AND status='draft' AND value=? AND NOT EXISTS (SELECT 1 FROM fiscal_documents WHERE order_id=d.order_id AND kind='invoice' AND status='issued' AND d.kind='invoice')"
-    ).bind(series,next,series,JSON.stringify({...value,profile}),row.id,row.value).run();
-    return result.meta.changes ? json({ok:true}) : error('Există deja o factură emisă pentru comandă sau ciorna a fost modificată.',409);
+      "WHERE id=? AND status='draft' AND value=? AND NOT EXISTS (SELECT 1 FROM fiscal_documents WHERE order_id=d.order_id AND kind='invoice' AND status='issued' AND d.kind='invoice')"+guard.sql
+    ).bind(series,next,series,JSON.stringify({...value,profile}),row.id,row.value,...guard.params).run();
+    return result.meta.changes ? json({ok:true}) : error('Ciorna s-a modificat, codul nu mai este disponibil sau există deja o factură emisă pentru comandă.',409);
   }
   const {kind,date}=data;
   if (!fiscalKinds.includes(kind) || !fiscalDate.test(date||'') || Number.isNaN(Date.parse(date)) ||
       new Date(date).toISOString().slice(0,10)!==date) return error('Verifică tipul și data documentului.',400);
   const buyer=fiscalFields(data.buyer,fiscalBuyerFields);
   buyer.country=buyer.country.toUpperCase();
-  const lines=Array.isArray(data.lines) ? data.lines.map(line=>({
-    title:shopText(line?.title,180),quantity:line?.quantity,price:line?.price,rate:line?.rate,unit:shopText(line?.unit,12)||'buc'
-  })) : [];
+  const lines=readFiscalLines(data.lines);
   const orderId=data.orderId || null;
-  if (orderId) {
-    const order=SHOP_ID.test(orderId) && await env.DB.prepare("SELECT data FROM shop_orders WHERE id=? AND status='received'").bind(orderId).first();
-    if (!order) return error('Comanda asociată nu este disponibilă.',400);
-    if (JSON.parse(order.data).demo) return error('Comanda de simulare nu poate fi facturată.',400);
+  let orderData=null;
+  if(orderId){
+    const order=SHOP_ID.test(orderId)&&await env.DB.prepare("SELECT data FROM shop_orders WHERE id=? AND status='received'").bind(orderId).first();
+    if(!order)return error('Comanda asociată nu este disponibilă.',400);
+    orderData=JSON.parse(order.data);
+    if(orderData.demo)return error('Comanda de simulare nu poate fi facturată.',400);
   }
-  if (!buyer.name || (kind==='invoice' && (!lines.length || lines.length>32 || lines.some(line=>
-    !line.title || !Number.isFinite(line.quantity) || line.quantity<=0 || line.quantity>100000 ||
-    !Number.isInteger(line.price) || Math.abs(line.price)>100000000 || !Number.isFinite(line.rate) || line.rate<0 || line.rate>100
-  ))) || (kind==='receipt' && (!shopText(data.reason,240) || !Number.isInteger(data.amount) || data.amount<1 || data.amount>100000000))) {
+  if(!buyer.name||(kind==='invoice'&&!validFiscalLines(lines))||
+     (kind==='receipt'&&(!shopText(data.reason,240)||!Number.isInteger(data.amount)||data.amount<1||data.amount>100000000))){
     return error('Verifică beneficiarul, pozițiile sau suma.',400);
+  }
+  let priced={lines:[],discount:null};
+  if(kind==='invoice'){
+    try{priced=await quoteFiscalDiscount(env,lines,data.discountCode,data.discountEmail,orderData);}
+    catch(cause){return error(cause.message,400);}
   }
   const due=shopText(data.due,10);
   if (due && (!fiscalDate.test(due) || due<date || Number.isNaN(Date.parse(due)))) return error('Verifică scadența.',400);
-  const value={buyer,lines:kind==='invoice'?lines:[],due,notes:shopText(data.notes,500),reason:shopText(data.reason,240),
-    words:shopText(data.words,180),amount:kind==='receipt'?data.amount:documentTotals(lines).gross,profile:await getFiscalProfile(env)};
+  const value={buyer,...priced,due,notes:shopText(data.notes,500),reason:shopText(data.reason,240),
+    words:shopText(data.words,180),amount:kind==='receipt'?data.amount:documentTotals(priced.lines).gross,profile:await getFiscalProfile(env)};
   const result=await env.DB.prepare(
     "INSERT INTO fiscal_documents(id,kind,status,date,order_id,value) VALUES(?,?,'draft',?,?,?) "+
     "ON CONFLICT(id) DO UPDATE SET date=excluded.date,order_id=excluded.order_id,value=excluded.value WHERE fiscal_documents.status='draft' AND fiscal_documents.kind=excluded.kind"
@@ -597,8 +695,15 @@ async function giftCardsEndpoint(request,env) {
   return error('Codul nu a putut fi generat. Încearcă din nou.',503);
 }
 
-const usedPromotion = "FROM shop_orders WHERE status='received' AND json_extract(data,'$.discountCode')=?";
-const promotionEmail = "(json_extract(data,'$.discountEmailHash')=? OR lower(trim(json_extract(data,'$.contact.email')))=?)";
+const promotionUses = `(
+  SELECT id,json_extract(data,'$.discountCode') AS code,json_extract(data,'$.discountEmailHash') AS email_hash,
+    lower(trim(json_extract(data,'$.contact.email'))) AS email FROM shop_orders WHERE status='received'
+  UNION ALL
+  SELECT id,json_extract(value,'$.discount.code'),NULL,json_extract(value,'$.discount.email')
+    FROM fiscal_documents WHERE kind='invoice' AND status IN ('issued','void') AND json_extract(value,'$.discount.manual')=1
+)`;
+const usedPromotion = 'FROM '+promotionUses+' WHERE code=?';
+const promotionEmail = '(email_hash=? OR email=?)';
 
 async function resolvePromotion(env,settings,code,email) {
   if (!code) return {percent:0,managed:false};
@@ -620,23 +725,25 @@ async function resolvePromotion(env,settings,code,email) {
   return {percent:usage.uses<promotion.max_uses&&!usage.used?promotion.percent:0,managed:true};
 }
 
+async function promotionGuard(discount){
+  const {code,gift,managed,revision,percent,email}=discount;
+  if(!code)return {sql:'',params:[]};
+  const now=new Date().toISOString();
+  if(gift)return {sql:' AND EXISTS (SELECT 1 FROM shop_gift_cards WHERE code=? AND revision=? AND '+availableGift+')',
+    params:[code,revision??0,now,now]};
+  if(!managed)return {sql:" AND NOT EXISTS (SELECT 1 FROM shop_promotions WHERE code=? AND (state<>'active' OR starts_at<>'' OR percent<>?))",
+    params:[code,percent]};
+  return {sql:" AND EXISTS (SELECT 1 FROM shop_promotions p WHERE p.code=? AND p.state='active' "+
+      'AND p.starts_at<=? AND p.ends_at>? AND p.percent=? AND (SELECT count(*) '+usedPromotion+')<p.max_uses '+
+      'AND NOT EXISTS (SELECT 1 '+usedPromotion+' AND '+promotionEmail+'))',
+    params:[code,now,now,percent,code,code,await shopHash(email.toLowerCase()),email.toLowerCase()]};
+}
+
 async function completePromotionOrder(env,id,data) {
   const update="UPDATE shop_orders SET status='received' WHERE id=? AND status='draft'";
-  if (data.discountGift) {
-    const now=new Date().toISOString();
-    return env.DB.prepare(update+' AND EXISTS (SELECT 1 FROM shop_gift_cards WHERE code=? AND revision=? AND '+availableGift+')')
-      .bind(id,data.discountCode,data.giftRevision??0,now,now).run();
-  }
-  if (!data.discountManaged) {
-    return data.discountCode
-      ? env.DB.prepare(update+" AND NOT EXISTS (SELECT 1 FROM shop_promotions WHERE code=? AND (state<>'active' OR starts_at<>'' OR percent<>?))").bind(id,data.discountCode,data.discountPercent).run()
-      : env.DB.prepare(update).bind(id).run();
-  }
-  const exists=" AND EXISTS (SELECT 1 FROM shop_promotions p WHERE p.code=? AND p.state='active' "+
-    'AND p.starts_at<=? AND p.ends_at>? AND p.percent=? AND (SELECT count(*) '+usedPromotion+')<p.max_uses '+
-    'AND NOT EXISTS (SELECT 1 '+usedPromotion+' AND '+promotionEmail+'))';
-  const now=new Date().toISOString(), code=data.discountCode;
-  return env.DB.prepare(update+exists).bind(id,code,now,now,data.discountPercent,code,code,await shopHash(data.contact.email.toLowerCase()),data.contact.email.toLowerCase()).run();
+  const guard=await promotionGuard({code:data.discountCode,gift:data.discountGift,managed:data.discountManaged,
+    revision:data.giftRevision,percent:data.discountPercent,email:data.contact?.email});
+  return env.DB.prepare(update+guard.sql).bind(id,...guard.params).run();
 }
 
 const promotionClock=new Intl.DateTimeFormat('sv-SE',{
@@ -659,7 +766,7 @@ async function promotionsEndpoint(request,env) {
   const legacy=discountCodes(settings.discounts);
   if(request.method==='GET'){
     const {results}=await env.DB.prepare(
-      "SELECT p.*, (SELECT count(*) FROM shop_orders WHERE status='received' AND json_extract(data,'$.discountCode')=p.code) AS uses "+
+      "SELECT p.*, (SELECT count(*) FROM "+promotionUses+" WHERE code=p.code) AS uses "+
       'FROM shop_promotions p ORDER BY p.starts_at DESC,p.code'
     ).all();
     const known=new Set(results.map(row=>row.code));
@@ -1417,7 +1524,7 @@ async function orderEmail(request,env,row){
     const {results}=await env.DB.prepare(
       "SELECT id,kind,series,number,date,value FROM fiscal_documents WHERE order_id=? AND status='issued' ORDER BY date DESC,number DESC"
     ).bind(row.id).all();
-    return json({to,configured,documents:results.map(doc=>({...doc,status:'issued',value:JSON.parse(doc.value)}))});
+    return json({to,configured,documents:results.map(doc=>({...doc,status:'issued',value:doc.kind==='invoice'?fiscalOrderValue(JSON.parse(doc.value),JSON.parse(row.data),false):JSON.parse(doc.value)}))});
   }
   if(request.method!=='POST')return error('Metodă nepermisă.',405);
   if(!configured)return error('Expedierea automată nu este configurată. Poți descărca mesajul cu PDF-urile atașate.',503);
