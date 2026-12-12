@@ -430,12 +430,77 @@ async function quoteFiscalDiscount(env,lines,rawCode,rawEmail,order){
     gift:!!promotion.gift,managed:!!promotion.managed,percent:promotion.percent||0,revision:promotion.revision||0}};
 }
 
+async function adminOrderNotes(request,env,id,params) {
+  const method=request.method;
+  if(method==='GET'&&!id){
+    const from=params.get('from')||'0001-01-01', to=params.get('to')||'9999-12-31';
+    const offset=Number(params.get('offset')||0);
+    if(!fiscalDate.test(from)||!fiscalDate.test(to)||from>to||
+       !Number.isSafeInteger(offset)||offset<0)return error('Verifică perioada și pagina.',400);
+    const {results}=await env.DB.prepare(
+      `SELECT * FROM (
+        SELECT id,date,series,number,issued_at,value,revision,0 AS legacy FROM avator_order_notes
+        UNION ALL
+        SELECT id,substr(note_issued_at,1,10),note_series,note_number,note_issued_at,
+          NULL,NULL,CASE WHEN purged_at IS NULL THEN 1 ELSE 2 END
+        FROM shop_orders WHERE note_number IS NOT NULL AND id NOT IN (SELECT id FROM launch_excluded_requests)
+      ) WHERE date BETWEEN ? AND ? ORDER BY date DESC,issued_at DESC,id LIMIT 51 OFFSET ?`
+    ).bind(from,to,offset).all();
+    return json({rows:results.slice(0,50).map(row=>({...row,value:JSON.parse(row.value)})),more:results.length>50});
+  }
+  if(!SHOP_ID.test(id||''))return error('Notă indisponibilă.',404);
+  const table='avator_order_notes';
+  if(method==='GET'){
+    const row=await env.DB.prepare('SELECT * FROM '+table+' WHERE id=?').bind(id).first();
+    if(row)return json({...row,value:JSON.parse(row.value)});
+    const order=await env.DB.prepare("SELECT * FROM shop_orders WHERE id=? AND note_number IS NOT NULL AND purged_at IS NULL AND id NOT IN (SELECT id FROM launch_excluded_requests)").bind(id).first();
+    return order?json({legacy:1,id,date:order.note_issued_at.slice(0,10),order:{...order,data:JSON.parse(order.data),
+      reference:orderReference(order),noteReference:numberedReference(order.note_series,order.note_number),profile:await getFiscalProfile(env)}}):error('Nota nu mai este disponibilă.',404);
+  }
+  const input=await parse(request,40000);
+  const revision=input?.revision;
+  if(!Number.isSafeInteger(revision)||revision<0)return error('Versiune invalidă.',400);
+  const profile=await getFiscalProfile(env);
+  if(method==='PUT'){
+    const date=input.date;
+    const buyer=fiscalFields(input.buyer,fiscalBuyerFields);
+    buyer.country=buyer.country.toUpperCase()||'RO';
+    const lines=readFiscalLines(input.lines);
+    if(!fiscalDate.test(date||'')||Number.isNaN(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||
+      !buyer.name||!validFiscalLines(lines)||!(/^[A-Z]{2}$/.test(buyer.country))||documentTotals(lines).gross<0){
+      return error('Verifică data, clientul și pozițiile notei.',400);
+    }
+    const value=JSON.stringify({buyer,lines,amount:documentTotals(lines).gross,notes:shopText(input.notes,500),profile});
+    const result=revision===0
+      ? await env.DB.prepare('INSERT INTO avator_order_notes(id,date,value) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING').bind(id,date,value).run()
+      : await env.DB.prepare('UPDATE avator_order_notes SET date=?,value=?,revision=revision+1,preview_revision=NULL WHERE id=? AND revision=? AND issued_at IS NULL').bind(date,value,id,revision).run();
+    return result.meta.changes?json({id,revision:revision+1}):error('Ciorna a fost modificată sau emisă. Reîncarcă istoricul.',409);
+  }
+  if(method!=='POST')return error('Metodă nepermisă.',405);
+  if(input.action==='preview'){
+    const row=await env.DB.prepare('UPDATE avator_order_notes SET preview_revision=revision WHERE id=? AND revision=? AND issued_at IS NULL RETURNING *').bind(id,revision).first();
+    return row?json({...row,value:JSON.parse(row.value)}):error('Ciorna s-a schimbat. Salvează și reia previzualizarea.',409);
+  }
+  if(input.action==='issue'){
+    const now=new Date().toISOString();
+    const row=await env.DB.prepare(`UPDATE avator_order_notes SET
+      series=(SELECT note_series FROM order_numbering WHERE id=1),
+      number=(SELECT MAX(n.note_next,COALESCE((SELECT MAX(t.note_number)+1 FROM shop_orders t WHERE t.note_series=n.note_series),1),
+        COALESCE((SELECT MAX(m.number)+1 FROM avator_order_notes m WHERE m.series=n.note_series),1))
+        FROM order_numbering n WHERE n.id=1),issued_at=?
+      WHERE id=? AND revision=? AND preview_revision=revision AND issued_at IS NULL RETURNING *`).bind(now,id,revision).first();
+    return row?json({...row,value:JSON.parse(row.value)}):error('Previzualizează versiunea curentă înainte de emitere.',409);
+  }
+  return error('Acțiune necunoscută.',400);
+}
+
 async function fiscalDocuments(request,env) {
   const {pathname,origin,searchParams} = new URL(request.url);
   if (request.headers.has('origin') && request.headers.get('origin') !== origin) return error('Sursă nepermisă.',403);
   if (!await allowed(request,env)) return error('Acces de administrator necesar.',401);
   const [route,id] = pathname.split('/').slice(4);
   const method=request.method;
+  if(route==='note')return adminOrderNotes(request,env,id,searchParams);
   if(route==='reducere'&&method==='POST'){
     const data=await parse(request);
     const lines=readFiscalLines(data?.lines);
@@ -602,7 +667,14 @@ async function fiscalDocuments(request,env) {
   }
   const due=shopText(data.due,10);
   if (due && (!fiscalDate.test(due) || due<date || Number.isNaN(Date.parse(due)))) return error('Verifică scadența.',400);
-  const value={buyer,...priced,due,notes:shopText(data.notes,500),reason:shopText(data.reason,240),
+  let noteReference=null;
+  if(data.noteId){
+    if(!SHOP_ID.test(data.noteId))return error('Nota de comandă este invalidă.',400);
+    const note=await env.DB.prepare("SELECT series,number FROM avator_order_notes WHERE id=? AND issued_at IS NOT NULL UNION ALL SELECT note_series,note_number FROM shop_orders WHERE id=? AND note_number IS NOT NULL AND purged_at IS NULL AND id NOT IN (SELECT id FROM launch_excluded_requests) LIMIT 1").bind(data.noteId,data.noteId).first();
+    if(!note)return error('Nota de comandă nu este disponibilă.',400);
+    noteReference=numberedReference(note.series,note.number);
+  }
+  const value={buyer,...priced,due,noteId:noteReference?data.noteId:null,noteReference,notes:shopText(data.notes,500),reason:shopText(data.reason,240),
     words:shopText(data.words,180),amount:kind==='receipt'?data.amount:documentTotals(priced.lines).gross,profile:await getFiscalProfile(env)};
   const result=await env.DB.prepare(
     "INSERT INTO fiscal_documents(id,kind,status,date,order_id,value) VALUES(?,?,'draft',?,?,?) "+
@@ -886,7 +958,7 @@ async function assignOrderNumbers(env,id,includeOrder=true) {
     'order_number=CASE WHEN ?=1 THEN COALESCE(order_number, (SELECT MAX(n.order_next,COALESCE((SELECT MAX(t.order_number)+1 FROM shop_orders t WHERE t.order_series=n.order_series),1)) FROM order_numbering n WHERE n.id=1)) ELSE order_number END, '+
     'note_issued_at=COALESCE(note_issued_at,?), '+
     'note_series=COALESCE(note_series,(SELECT note_series FROM order_numbering WHERE id=1)), '+
-    'note_number=COALESCE(note_number,(SELECT MAX(n.note_next,COALESCE((SELECT MAX(t.note_number)+1 FROM shop_orders t WHERE t.note_series=n.note_series),1)) FROM order_numbering n WHERE n.id=1)) '+
+    'note_number=COALESCE(note_number,(SELECT MAX(n.note_next,COALESCE((SELECT MAX(t.note_number)+1 FROM shop_orders t WHERE t.note_series=n.note_series),1),COALESCE((SELECT MAX(m.number)+1 FROM avator_order_notes m WHERE m.series=n.note_series),1)) FROM order_numbering n WHERE n.id=1)) '+
     "WHERE id=? AND status='received' AND purged_at IS NULL"
   ).bind(Number(includeOrder),Number(includeOrder),new Date().toISOString(),id).run();
 }
@@ -1062,6 +1134,7 @@ const numberRowsSQL=`
  FROM shop_orders WHERE order_number IS NOT NULL
  UNION ALL SELECT 'note',note_series,note_number,note_issued_at,
  CASE WHEN id IN (SELECT id FROM launch_excluded_requests) THEN 'Exclus' ELSE 'Înregistrat' END,id,'' FROM shop_orders WHERE note_number IS NOT NULL
+ UNION ALL SELECT 'note',series,number,issued_at,'Emis',id,'' FROM avator_order_notes WHERE number IS NOT NULL
  UNION ALL SELECT kind,series,number,date,CASE status WHEN 'void' THEN 'Anulat' ELSE 'Emis' END,id,'' FROM fiscal_documents WHERE number IS NOT NULL
  UNION ALL SELECT 'contract',series,number,issued_at,CASE state WHEN 'cancelled' THEN 'Anulat' WHEN 'terminated' THEN 'Încetat' ELSE 'Înregistrat' END,id,code FROM partner_contracts
 `;

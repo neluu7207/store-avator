@@ -152,7 +152,7 @@ function fiscalPage(kind,root,registry) {
     finally{if(sequence===searchVersion)orderApply.disabled=!orderSelect.value;}
   });
   const lineList=form.querySelector('[data-lines]');
-  let editing, orderId, orderDiscount, quoteVersion=0, quoteTimer;
+  let editing, orderId, noteId, orderDiscount, quoteVersion=0, quoteTimer;
   const estimate=()=>{
     if(!invoice)return;
     const total=fiscalSum(fiscalLines(readLines()),'gross');
@@ -271,7 +271,7 @@ function fiscalPage(kind,root,registry) {
   }
   function open(doc,order){
     form.reset();form.hidden=false;dirty=false;editorStatus.textContent='';
-    editing=doc?.id || crypto.randomUUID();orderId=order?.id??doc?.order_id??null;
+    editing=doc?.id || crypto.randomUUID();orderId=order?.id??doc?.order_id??null;noteId=doc?.noteId??doc?.value?.noteId??null;
     const value=doc?.value;
     setFiscalForm(form,{date:doc?.date||todayFiscal(),...value?.buyer,due:value?.due,notes:value?.notes,reason:value?.reason,
       words:value?.words,amount:value?.amount===undefined?'':value.amount/100});
@@ -313,6 +313,7 @@ function fiscalPage(kind,root,registry) {
     const card=el('article');
     const label={draft:'Ciornă',issued:'Emis',void:'Anulat'}[doc.status]+(doc.value.testInvoice?' · Simulare':'');
     card.append(el('strong',fiscalNumber(doc)+' · '+doc.value.buyer.name),el('p',doc.date+' · '+label+' · '+fiscalMoney(doc.value.amount)));
+    if(doc.value.noteReference)card.append(el('p','Din nota de comandă '+doc.value.noteReference));
     if(invoice&&doc.value.discount?.code){
       card.append(el('p','Cod de reducere '+doc.value.discount.code+' · '+fiscalMoney(doc.value.discount.amount)));
     }
@@ -399,7 +400,7 @@ function fiscalPage(kind,root,registry) {
     const buyer=Object.fromEntries(['name','cif','registration','address','city','county','postcode','country'].map(field=>[field,data[field]]));
     buyer.country=buyer.country.trim().toUpperCase();
     try{
-      await fiscalData('','PUT',{kind,id:editing,date:data.date,due:data.due,notes:data.notes,orderId,buyer,
+      await fiscalData('','PUT',{kind,id:editing,date:data.date,due:data.due,notes:data.notes,orderId,noteId,buyer,
         discountCode:data.discountCode,lines:invoice?readLines():[],amount:invoice?undefined:Math.round(Number(data.amount)*100),reason:data.reason,words:data.words});
       form.hidden=true;dirty=false;
       editorStatus.replaceChildren(document.createTextNode('Ciorna a fost salvată. '),
@@ -448,7 +449,7 @@ profileRoot.innerHTML=`<form class="panel">
    `<div><label>Încarcă ${label.toLocaleLowerCase('ro')} (PNG)<input type="file" data-brand="${key}" accept="image/png"></label>
    <img data-brand-preview="${key}" alt="${label}" width="130" hidden><p data-brand-state="${key}"></p>
    <button class="outline" type="button" data-remove="${key}">Elimină imaginea</button>
-   ${key==='logo'?'':`<label><input name="${key}Enabled" type="checkbox" checked> Afișează pe factură</label>
+   ${key==='logo'?'':`<label><input name="${key}Enabled" type="checkbox" checked> Afișează pe factură și nota de comandă</label>
    <label>Lățime (puncte)<input name="${key}Width" type="number" min="40" max="150" value="140" required></label>
    <label>Poziție<select name="${key}Position"><option value="left">Stânga</option><option value="center">Centru</option><option value="right">Dreapta</option></select></label>`}</div>`
  ).join('')}</div>
@@ -577,4 +578,224 @@ document.addEventListener('avator:admin-page',event=>{
 });
 document.addEventListener('avator:admin-logout',()=>{
   orderInvoice=undefined;invoicePage.clear();receiptPage.clear();profileForm.reset();savedProfile=undefined;brandStatus();profileStatus.textContent='';
+});
+
+const orderNotesRoot=byId('order-notes');
+orderNotesRoot.innerHTML=`
+<section class="panel">
+  <div class="actions"><button type="button" class="gold" data-new>Notă nouă</button>
+    <a class="outline" href="#firma">Siglă, semnătură și ștampilă PNG</a></div>
+  <h2>Serie și număr</h2>
+  <form data-number class="fields">
+    ${fiscalInput('series','Serie','required maxlength="16"')}
+    ${fiscalInput('start','Număr de pornire','required type="number" min="1" max="99999999"')}
+    <div class="actions"><button class="outline">Salvează numerotarea</button>
+      <button type="button" class="outline" data-reset>Resetează pornirea la 1</button></div>
+  </form>
+  <p data-number-status role="status"></p>
+</section>
+<form class="panel fiscal-form" data-editor hidden>
+  <h2>Ciornă notă de comandă</h2>
+  <div class="fields">${fiscalInput('date','Data notei','required type="date"')}</div>
+  <h3>Client</h3><div class="fields">${fiscalFieldsHtml}</div>
+  <h3>Produse și servicii</h3><div data-lines></div>
+  <button type="button" class="outline" data-line>Adaugă poziție</button>
+  <label>Mențiuni<textarea name="notes" rows="3" maxlength="500"></textarea></label>
+  <div class="actions">
+    <button class="outline" value="save">Salvează ciorna</button>
+    <button class="gold" value="preview">Previzualizează</button>
+    <button type="button" class="outline" data-close-editor>Închide</button>
+  </div>
+  <p data-editor-status role="status"></p>
+</form>
+<section class="panel">
+  <h2>Istoric note de comandă</h2>
+  <form class="fiscal-range" data-range>
+    ${fiscalInput('from','De la','type="date"')}${fiscalInput('to','Până la','type="date"')}
+    <button class="outline">Aplică perioada</button>
+  </form>
+  <div class="fiscal-list" data-history></div>
+  <div class="actions"><button type="button" class="outline" data-prev disabled>Înapoi</button><button type="button" class="outline" data-next disabled>Înainte</button></div>
+  <p data-status role="status"></p>
+</section>
+<dialog data-preview aria-label="Previzualizare notă de comandă" style="width:min(920px,95vw)">
+  <div class="drawer"><div class="actions">
+    <button type="button" class="gold" data-issue>Emite și alocă numărul</button>
+    <button type="button" class="outline" data-close-preview>Închide previzualizarea</button>
+  </div><p data-preview-status role="status"></p>
+  <iframe title="Previzualizare PDF" style="width:100%;height:68vh;border:0"></iframe></div>
+</dialog>`;
+
+const noteGet=name=>orderNotesRoot.querySelector('[data-'+name+']');
+const noteForm=noteGet('editor'), noteLineList=noteGet('lines'), noteRange=noteGet('range'), notePreview=noteGet('preview');
+const noteNumberForm=noteGet('number'), noteStatus=noteGet('status');
+let noteEdit, noteReady, notePreviewUrl, noteOffset=0, noteLoadVersion=0;
+
+function noteAddLine(line){
+  const row=el('div');row.className='fields';
+  row.innerHTML=fiscalInput('title','Produs / serviciu','required maxlength="180"')+
+    fiscalInput('quantity','Cantitate','required type="number" min=".01" max="100000" step=".01"')+
+    fiscalInput('unit','Unitate','required maxlength="12"')+
+    fiscalInput('price','Preț unitar (lei)','required type="number" min="-1000000" max="1000000" step=".01"')+
+    fiscalInput('rate','TVA (%)','required type="number" min="0" max="100" step=".01"');
+  const controls=row.querySelectorAll('input');
+  [line?.title||'',line?.quantity??1,line?.unit||'buc',line?.price==null?'':line.price/100,line?.rate??0]
+    .forEach((value,i)=>{controls[i].value=value;});
+  row.dataset.code=line?.code||'';
+  row.append(fiscalButton('Scoate poziția',()=>{row.remove();if(!noteLineList.children.length)noteAddLine();}));
+  noteLineList.append(row);
+}
+function openOrderNote(row){
+  noteReady=null;
+  noteEdit={id:row?.id||crypto.randomUUID(),revision:row?.revision||0};
+  noteForm.reset();noteForm.hidden=false;noteGet('editor-status').textContent='';
+  setFiscalForm(noteForm,{date:row?.date||todayFiscal(),...row?.value?.buyer,notes:row?.value?.notes});
+  noteLineList.replaceChildren();
+  for(const line of row?.value?.lines?.length?row.value.lines:[undefined])noteAddLine(line);
+  noteForm.elements.date.focus();
+}
+function notePdfInput(row){
+  if(row.legacy)return orderNoteDocument(row.order);
+  return {kind:'order-note',status:row.issued_at?'issued':'draft',
+    reference:row.number?row.series+'-'+String(row.number).padStart(4,'0'):'Ciornă fără număr',
+    date:row.date,value:row.value};
+}
+async function numberNoteData(method='GET',body){
+  const response=await fetch('/api/admin/numerotare?kind=note',{
+    method,headers:{'x-avator-admin-key':key,'content-type':'application/json'},
+    body:body&&JSON.stringify(body)
+  });
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error);
+  return result;
+}
+async function loadNoteNumber(){
+  const {configured}=await numberNoteData();
+  const note=configured.find(item=>item.kind==='note');
+  setFiscalForm(noteNumberForm,note);
+  noteGet('number-status').textContent='Următorul număr disponibil: '+note.series+'-'+String(note.next).padStart(4,'0')+'.';
+}
+async function saveNoteNumber(action){
+  if(!noteNumberForm.reportValidity())return;
+  const series=noteNumberForm.elements.series.value,start=Number(noteNumberForm.elements.start.value);
+  try{
+    await numberNoteData('PUT',{kind:'note',action,series,start});
+    await loadNoteNumber();
+  }catch(error){noteGet('number-status').textContent=error.message;}
+}
+noteNumberForm.onsubmit=event=>{event.preventDefault();saveNoteNumber('save');};
+noteGet('reset').onclick=()=>saveNoteNumber('reset');
+
+function transferOrderNote(row,kind){
+  const source=notePdfInput(row);
+  const {buyer,lines,amount,notes}=source.value;
+  if((kind==='receipt'&&!(amount>0))||(kind==='invoice'&&lines.some(line=>line.unknown||line.price==null))){
+    throw Error('Completează și confirmă prețurile notei înainte de preluare.');
+  }
+  const doc={noteId:row.id,value:{buyer,amount,lines,notes,reason:'Contravaloare notă de comandă '+source.reference}};
+  const page=kind==='invoice'?'facturi':'chitante';
+  const open=()=> (kind==='invoice'?invoicePage:receiptPage).open(doc);
+  if(activePage===page)open();
+  else{
+    document.addEventListener('avator:admin-page',function ready(event){
+      if(event.detail===page){document.removeEventListener('avator:admin-page',ready);open();}
+    });
+    location.hash=page;
+  }
+}
+function noteHistoryCard(row){
+  const card=el('article');
+  const reference=row.number?row.series+'-'+String(row.number).padStart(4,'0'):'Ciornă fără număr';
+  card.append(el('strong',reference+(row.value?.buyer?.name?' · '+row.value.buyer.name:'')),
+    el('p',[row.date,row.legacy===2?'Comandă arhivată':row.legacy?'Din magazin':row.issued_at?'Emisă':'Ciornă',
+    row.value?fiscalMoney(row.value.amount):''].filter(Boolean).join(' · ')));
+  const actions=el('div');actions.className='actions';
+  const action=(label,fn)=>fiscalButton(label,async event=>{
+    const button=event.currentTarget;button.disabled=true;
+    try{await fn(row.legacy?await fiscalData('/note/'+row.id):row);}
+    catch(error){noteStatus.textContent=error.message;}
+    finally{button.disabled=false;}
+  });
+  if(!row.issued_at)actions.append(action('Editează și previzualizează',openOrderNote));
+  else if(row.legacy!==2)actions.append(
+    action('Descarcă PDF',doc=>fiscalPdf(notePdfInput(doc))),
+    action('Preia în factură',doc=>transferOrderNote(doc,'invoice')),
+    action('Preia în chitanță',doc=>transferOrderNote(doc,'receipt')));
+  card.append(actions);return card;
+}
+async function loadOrderNotes(){
+  const version=++noteLoadVersion;
+  const params=new URLSearchParams(new FormData(noteRange));params.set('offset',noteOffset);
+  try{
+    const {rows,more}=await fiscalData('/note?'+params);
+    if(noteLoadVersion!==version||workspace.hidden)return;
+    noteGet('history').replaceChildren(...rows.map(noteHistoryCard));
+    noteGet('prev').disabled=noteOffset===0;
+    noteGet('next').disabled=!more;
+    noteStatus.textContent=rows.length?'':'Nu există note în perioada aleasă.';
+  }catch(error){if(noteLoadVersion===version)noteStatus.textContent=error.message;}
+}
+noteRange.onsubmit=event=>{event.preventDefault();noteOffset=0;loadOrderNotes();};
+noteGet('prev').onclick=()=>{noteOffset=Math.max(0,noteOffset-50);loadOrderNotes();};
+noteGet('next').onclick=()=>{noteOffset+=50;loadOrderNotes();};
+noteGet('new').onclick=()=>openOrderNote();
+noteGet('line').onclick=()=>noteAddLine();
+noteGet('close-editor').onclick=()=>{noteForm.hidden=true;noteEdit=null;};
+noteGet('close-preview').onclick=()=>notePreview.close();
+notePreview.addEventListener('close',()=>{
+  URL.revokeObjectURL(notePreviewUrl);
+  notePreviewUrl=null;noteReady=null;
+  notePreview.querySelector('iframe').removeAttribute('src');
+});
+
+noteForm.onsubmit=async event=>{
+  event.preventDefault();
+  const button=event.submitter, current=noteEdit;
+  button.disabled=true;
+  const fields=Object.fromEntries(new FormData(noteForm));
+  const buyer=Object.fromEntries(['name','cif','registration','address','city','county','postcode','country'].map(field=>[field,fields[field]]));
+  const lines=[...noteLineList.children].map(row=>{
+    const [title,quantity,unit,price,rate]=[...row.querySelectorAll('input')].map(input=>input.value);
+    return {title,quantity:Number(quantity),unit,price:Math.round(Number(price)*100),rate:Number(rate),code:row.dataset.code};
+  });
+  try{
+    const saved=await fiscalData('/note/'+current.id,'PUT',{revision:current.revision,date:fields.date,buyer,notes:fields.notes,lines});
+    if(noteEdit!==current||workspace.hidden)return;
+    current.revision=saved.revision;
+    noteGet('editor-status').textContent='Ciorna a fost salvată.';
+    loadOrderNotes();
+    if(button.value!=='preview')return;
+    const row=await fiscalData('/note/'+current.id,'POST',{action:'preview',revision:current.revision});
+    const {bytes}=await fiscalPdf(notePdfInput(row),null,true);
+    if(noteEdit!==current||workspace.hidden)return;
+    noteReady={id:row.id,revision:row.revision};
+    notePreviewUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+    notePreview.querySelector('iframe').src=notePreviewUrl;
+    noteGet('preview-status').textContent='Verifică nota înainte de emitere.';
+    notePreview.showModal();
+  }catch(error){noteGet('editor-status').textContent=error.message;}
+  finally{button.disabled=false;}
+};
+noteGet('issue').onclick=async event=>{
+  const button=event.currentTarget;
+  if(!noteReady||!confirm('Emiți nota previzualizată și îi aloci numărul din registru?'))return;
+  button.disabled=true;
+  try{
+    const row=await fiscalData('/note/'+noteReady.id,'POST',{action:'issue',revision:noteReady.revision});
+    notePreview.close();noteForm.hidden=true;noteEdit=null;noteOffset=0;
+    await loadOrderNotes();
+    loadNoteNumber().catch(error=>{noteGet('number-status').textContent=error.message;});
+    noteStatus.textContent='Notă emisă: '+notePdfInput(row).reference+'.';
+  }catch(error){noteGet('preview-status').textContent=error.message;}
+  finally{button.disabled=false;}
+};
+document.addEventListener('avator:admin-page',event=>{
+  if(event.detail!=='note-comanda')return;
+  loadOrderNotes();
+  loadNoteNumber().catch(error=>{noteGet('number-status').textContent=error.message;});
+});
+document.addEventListener('avator:admin-logout',()=>{
+  noteLoadVersion++;noteOffset=0;noteEdit=null;noteForm.reset();noteForm.hidden=true;
+  noteRange.reset();noteNumberForm.reset();noteGet('history').replaceChildren();
+  if(notePreview.open)notePreview.close();
 });

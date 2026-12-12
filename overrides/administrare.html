@@ -34,6 +34,7 @@
    <a href="#articole"><span class="admin-nav-icon" aria-hidden="true">▧</span>Articole</a>
    </div>
    <div class="admin-nav-group"><span class="admin-nav-label">Financiar</span>
+   <a href="#note-comanda"><span class="admin-nav-icon" aria-hidden="true">▤</span>Notă de comandă</a>
    <a href="#facturi"><span class="admin-nav-icon" aria-hidden="true">▤</span>Facturi</a>
    <a href="#chitante"><span class="admin-nav-icon" aria-hidden="true">▣</span>Chitanțe</a>
    <a href="#numerotare"><span class="admin-nav-icon" aria-hidden="true">#</span>Serii și numere</a>
@@ -204,6 +205,7 @@
 <button type="submit" class="gold">Salvează mesajele</button>
 <p id="shop-state-status" role="status"></p></form><section class="panel" id="shop-settings">
 <template id="settings-form-template"><form id="settings-form"><h2>Date comerciale și de plată</h2><label>Denumirea comerciantului<input name="merchant" maxlength="500"></label><label>CUI și număr registru<input name="registration" maxlength="500"></label><label>Sediu<input name="address" maxlength="500"></label><label>E-mail de contact<input name="email" maxlength="500"></label><label>Beneficiar<input name="holder" maxlength="500"></label><label>IBAN<input name="iban" maxlength="500"></label><label>WhatsApp în format internațional<input name="whatsapp" maxlength="500"></label><label>Termeni și condiții<textarea name="terms" rows="4" maxlength="3000"></textarea></label><label>Politica de confidențialitate<textarea name="privacy" rows="4" maxlength="3000"></textarea></label><label>Livrare, retur și reclamații<textarea name="returns" rows="4" maxlength="3000"></textarea></label><button class="gold" type="submit">Salvează setările</button></form></template><p id="settings-status" role="status"></p></section></section>
+  <section data-admin-page="note-comanda" hidden><div id="order-notes"></div></section>
   <section data-admin-page="facturi" hidden><div id="invoice-page"></div></section>
   <section data-admin-page="chitante" hidden><div id="receipt-page"></div></section>
   <section data-admin-page="numerotare" hidden>
@@ -297,11 +299,11 @@
   <section data-admin-page="firma" hidden><div id="fiscal-profile"></div></section>
  </main>
 </div>
-<script src="/admin-requests.js?v=carduri-cadou" defer></script>
+<script src="/admin-requests.js?v=noul-registru-note" defer></script>
 <script src="/admin-order-workflow.js?v=panou-avator" defer></script>
 <script src="/vendor/pdf-lib.min.js" defer></script>
-<script src="/fiscal-export.js?v=simulare-facturi" defer></script>
-<script src="/fiscal-admin.js?v=simulare-facturi" defer></script>
+<script src="/fiscal-export.js?v=noul-registru-note" defer></script>
+<script src="/fiscal-admin.js?v=noul-registru-note" defer></script>
 <script src="/voucher-pdf.js?v=contrast-si-aliniate" defer></script>
 <script src="/admin-vouchers.js?v=contrast-si-aliniate" defer></script>
 <script src="/admin-promotions.js?v=gestiune-vouchere" defer></script>

@@ -161,11 +161,13 @@ async function fiscalReportPdf(kind,{from,to,rows,statusLabel,invoiceStatus}) {
 
 async function fiscalPdf(doc,order,attachment=false) {
   const value=doc.value, profile=value.profile||{};
+  const notes=[doc.kind==='invoice'&&value.noteReference?'Notă de comandă '+value.noteReference:'',value.notes].filter(Boolean).join(' · ');
   const logo=doc.kind==='order'
     ? await createImageBitmap(await (await fetch('/assets/shop/emblema.webp')).blob())
     : await fiscalPicture(profile.logo);
   const stamp=await fiscalPicture(profile.stamp);
-  const signature=doc.kind==='invoice'&&profile.signatureStyle?.enabled!==false?await fiscalPicture(profile.signature):null;
+  const signed=doc.kind==='invoice'||doc.kind==='order-note';
+  const signature=signed&&profile.signatureStyle?.enabled!==false?await fiscalPicture(profile.signature):null;
   const pdf=await PDFLib.PDFDocument.create();
   const add=draw=>addFiscalPdfPage(pdf,draw);
   const theme=documentTheme;
@@ -204,9 +206,9 @@ async function fiscalPdf(doc,order,attachment=false) {
       await add(d);
     } else {
       const lines=fiscalLines(value.lines);
-      const note=doc.kind==='order'||doc.kind==='confirmation';
+      const note=doc.kind==='order'||doc.kind==='confirmation'||doc.kind==='order-note';
       const heading=doc.kind==='confirmation'?'Confirmare comandă':note?'Notă de comandă':'Factură';
-      const rowsPerPage=doc.kind==='invoice'&&(signature||stamp)?8:10;
+      const rowsPerPage=signed&&(signature||stamp)?8:10;
       let sheet=0;
       do {
         const d=fiscalCanvas(), rows=lines.slice(sheet*rowsPerPage,(sheet+1)*rowsPerPage);
@@ -243,23 +245,25 @@ async function fiscalPdf(doc,order,attachment=false) {
           d.block(line.title,67,y+5,180,8,2);
           d.text(line.quantity+' '+line.unit,261,y+6,8,false,51);
           d.text(line.unknown?'De confirmat':fiscalMoney(line.price),321,y+6,9,false,78);
-          d.text(note?'—':line.rate+'% · '+fiscalMoney(line.vat),408,y+6,8,false,76);
+          d.text(note&&doc.kind!=='order-note'?'—':line.rate+'% · '+fiscalMoney(line.vat),408,y+6,8,false,76);
           d.text(line.unknown?'De confirmat':fiscalMoney(line.gross),494,y+6,9,true,85);
           y+=height;
         });
         if(last){
-          if(value.notes){
+          if(notes){
             d.text('MENȚIUNI',34,y+14,8,true,320,theme.gold);
-            d.block(value.notes,34,y+28,325,8,6);
+            d.block(notes,34,y+28,325,8,6);
           }
           const totalsTop=Math.min(712,y+24);
           d.fill(369,totalsTop,217,88,theme.cream);
           d.text('Bază',381,totalsTop+10,9,false,80,theme.muted);
           d.text(fiscalMoney(fiscalSum(lines,'net')),462,totalsTop+10,9,true,111);
-          if(!note){
+          if(!note||doc.kind==='order-note'){
             d.text('TVA',381,totalsTop+25,9,false,80,theme.muted);
             d.text(fiscalMoney(fiscalSum(lines,'vat')),462,totalsTop+25,9,true,111);
-            const signatureTop=Math.min(740,Math.max(totalsTop+41,value.notes?y+103:0));
+          }
+          if(signed){
+            const signatureTop=Math.min(740,Math.max(totalsTop+41,notes?y+103:0));
             const positions={left:37,center:207,right:420};
             const entries=[
               {picture:signature,style:profile.signatureStyle,label:'Semnătură',fallback:'left'},
