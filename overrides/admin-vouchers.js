@@ -1,4 +1,49 @@
 const giftForm=byId('gift-form');
+const giftPicker=byId('gift-picker'),giftOrders=byId('gift-orders'),giftCopy=byId('gift-copy'),giftFeedback=byId('gift-feedback');
+let giftVersion=0,giftOffset=0,giftQuery='';
+function closeGiftPicker(){
+  giftVersion++;giftPicker.hidden=true;giftOrders.replaceChildren();giftCopy.disabled=true;
+  byId('gift-query').value='';giftFeedback.textContent='';
+}
+async function searchGiftOrders(append=false){
+  const version=++giftVersion;
+  if(!append){
+    giftOffset=0;giftQuery=byId('gift-query').value.trim();
+    giftOrders.replaceChildren(new Option('Alege comanda',''));
+  }
+  giftCopy.disabled=true;byId('gift-more').hidden=true;giftFeedback.textContent='Se caută…';
+  try{
+    const {orders,more}=await fiscalData('/comenzi?'+new URLSearchParams({q:giftQuery,offset:giftOffset}));
+    if(version!==giftVersion||workspace.hidden)return;
+    for(const row of orders){
+      if(!row.demo)giftOrders.add(new Option([row.reference||row.id.slice(0,8),row.name,row.created_at.slice(0,10)].join(' · '),row.id));
+    }
+    giftOffset+=orders.length;byId('gift-more').hidden=!more;
+    giftFeedback.textContent=giftOrders.length>1?'':'Nu sunt comenzi disponibile în această listă.';
+    giftCopy.disabled=!giftOrders.value;
+  }catch(e){if(version===giftVersion)giftFeedback.textContent=e.message;}
+}
+byId('gift-open').onclick=()=>{
+  if(!giftPicker.hidden)return closeGiftPicker();
+  giftPicker.hidden=false;byId('gift-query').focus();searchGiftOrders();
+};
+byId('gift-query').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();searchGiftOrders();}};
+byId('gift-search').onclick=()=>searchGiftOrders();
+byId('gift-more').onclick=()=>searchGiftOrders(true);
+giftOrders.onchange=()=>{giftCopy.disabled=!giftOrders.value;};
+giftCopy.onclick=async()=>{
+  const id=giftOrders.value,version=++giftVersion;
+  giftCopy.disabled=true;
+  try{
+    const {data}=await fiscalData('/comanda/'+encodeURIComponent(id));
+    if(version!==giftVersion||workspace.hidden||id!==giftOrders.value)return;
+    if(data.demo||!data.contact)throw Error('Comanda nu este disponibilă.');
+    giftForm.elements.recipient.value=data.contact.name||'';
+    giftForm.elements.recipientEmail.value=data.contact.email||'';
+    giftFeedback.textContent=data.contact.email?'Date preluate. Le poți modifica înainte de salvare.':'Comanda nu are e-mail. Îl poți completa mai jos.';
+  }catch(e){if(version===giftVersion)giftFeedback.textContent=e.message;}
+  finally{if(version===giftVersion)giftCopy.disabled=!giftOrders.value;}
+};
 const giftList=byId('gift-list');
 const giftStatus=byId('gift-form-status');
 const giftListStatus=byId('gift-list-status');
@@ -262,6 +307,7 @@ function giftCard(item){
   }
   actions.append(giftAction(item,'Șterge','DELETE',undefined,'Ștergi cardul din listă? Codul va deveni inutilizabil.'));
   card.append(el('strong',item.recipient||'Card fără nume'),code,el('p',giftScope(item)),validity,actions);
+  if(item.recipient_email)card.append(el('p',item.recipient_email));
   return card;
 }
 
@@ -318,6 +364,7 @@ function updateGiftLimit(){
   fields.customCode.disabled=batch||Boolean(editingGift);
   byId('gift-recipient-field').hidden=Boolean(anonymous);
   fields.recipient.disabled=Boolean(anonymous);
+  fields.recipientEmail.disabled=byId('gift-email-field').hidden=byId('gift-import').hidden=Boolean(anonymous);if(anonymous)closeGiftPicker();
   byId('gift-quantity-field').hidden=!batch;
   fields.quantity.disabled=!batch;
   byId('gift-batch-note').hidden=!batch;
@@ -381,6 +428,7 @@ byId('gift-product-add').addEventListener('click',()=>{
 function resetGiftForm(){
   editingGift=null;
   giftForm.reset();
+  closeGiftPicker();
   byId('gift-heading').textContent='Generează card cadou';
   byId('gift-submit').textContent='Generează cardul';
   byId('gift-edit-cancel').hidden=true;
@@ -398,6 +446,7 @@ function editGift(item){
   editingGift=item;
   const fields=giftForm.elements;
   fields.recipient.value=item.recipient;
+  fields.recipientEmail.value=item.recipient_email||'';
   fields.kind.value=item.amount_cents?'amount':'percent';
   fields.value.value=item.amount_cents?item.amount_cents/100:item.percent;
   if(item.starts_at) fields.starts.value=giftDateInput.format(new Date(item.starts_at)).replace(' ','T');
@@ -428,7 +477,7 @@ giftForm.addEventListener('submit',async event=>{
   event.preventDefault();
   const accessKey=key;
   const button=event.submitter;
-  const {mode,recipient,quantity,kind,value,starts,ends,usage,limit,productScope,customCode}=Object.fromEntries(new FormData(giftForm));
+  const {mode,recipient,recipientEmail,quantity,kind,value,starts,ends,usage,limit,productScope,customCode}=Object.fromEntries(new FormData(giftForm));
   const productCodes=selectedGiftProducts.map(item=>item.code);
   if((productScope==='one'&&productCodes.length!==1)||(productScope==='selected'&&productCodes.length<2)){
     giftStatus.textContent=productScope==='one'?'Adaugă un produs.':'Adaugă cel puțin două produse.';
@@ -440,7 +489,7 @@ giftForm.addEventListener('submit',async event=>{
     const current=editingGift;
     const result=await giftApi(current?'PATCH':'POST',{
       code:current?.code,revision:current?.revision,customCode,
-      mode,recipient,kind,productCodes,value:kind==='amount'?Math.round(Number(value)*100):Number(value),
+      mode,recipient,recipientEmail,kind,productCodes,value:kind==='amount'?Math.round(Number(value)*100):Number(value),
       starts,ends,quantity:batch?Number(quantity):1,limit:batch||usage==='single'?1:Number(limit)
     });
     if(workspace.hidden||key!==accessKey)return;

@@ -772,6 +772,8 @@ async function giftCardsEndpoint(request,env) {
   const quantity=batch?data.quantity:1;
   if(!Number.isInteger(quantity)||quantity<1||quantity>100) return error('Alege între 1 și 100 de carduri pe lot.',400);
   const recipient=!anonymous&&typeof data?.recipient==='string'?data.recipient.trim():'';
+  const recipientEmail=anonymous?'':String(data.recipientEmail??current?.recipient_email??'').trim();
+  if(recipientEmail&&(recipientEmail.length>150||!emailAddress.test(recipientEmail)))return error('Verifică e-mailul destinatarului.',400);
   if(!anonymous&&(!recipient||recipient.length>100)) return error('Introdu un nume de cel mult 100 de caractere.',400);
   const percent=data.kind==='percent'?data.value:0;
   const amount=data.kind==='amount'?data.value:0;
@@ -792,9 +794,9 @@ async function giftCardsEndpoint(request,env) {
   const eligibleProducts=JSON.stringify(eligible.map(({code,title})=>({code,title})));
   if(editing){
     const changed=await env.DB.prepare(
-      "UPDATE shop_gift_cards SET recipient=?,percent=?,amount_cents=?,starts_at=?,ends_at=?,max_uses=?,eligible_products=?,revision=revision+1 "+
+      "UPDATE shop_gift_cards SET recipient=?,recipient_email=?,percent=?,amount_cents=?,starts_at=?,ends_at=?,max_uses=?,eligible_products=?,revision=revision+1 "+
       "WHERE code=? AND state IN ('active','paused') AND uses<=? AND revision=? RETURNING *"
-    ).bind(recipient,percent,amount,starts,ends,limit,eligibleProducts,code,limit,data.revision??-1).first();
+    ).bind(recipient,recipientEmail,percent,amount,starts,ends,limit,eligibleProducts,code,limit,data.revision??-1).first();
     return changed?json(changed):error('Cardul s-a modificat sau limita aleasă este sub numărul de utilizări. Reîncarcă lista.',409);
   }
   const manualCode=typeof data.customCode==='string'?data.customCode.trim().toUpperCase():'';
@@ -813,11 +815,11 @@ async function giftCardsEndpoint(request,env) {
     }
     const {results}=await env.DB.prepare(
       'WITH candidates AS (SELECT value AS code FROM json_each(?)) '+
-      'INSERT INTO shop_gift_cards(code,recipient,percent,amount_cents,created_at,starts_at,ends_at,max_uses,eligible_products) '+
-      'SELECT code,?,?,?,?,?,?,?,? FROM candidates WHERE NOT EXISTS ('+
+      'INSERT INTO shop_gift_cards(code,recipient,recipient_email,percent,amount_cents,created_at,starts_at,ends_at,max_uses,eligible_products) '+
+      'SELECT code,?,?,?,?,?,?,?,?,? FROM candidates WHERE NOT EXISTS ('+
       'SELECT 1 FROM candidates AS chosen WHERE EXISTS (SELECT 1 FROM shop_promotions WHERE code=chosen.code) '+
       'OR EXISTS (SELECT 1 FROM shop_gift_cards WHERE code=chosen.code)) RETURNING *'
-    ).bind(JSON.stringify([...codes]),recipient,percent,amount,created,starts,ends,limit,eligibleProducts).all();
+    ).bind(JSON.stringify([...codes]),recipient,recipientEmail,percent,amount,created,starts,ends,limit,eligibleProducts).all();
     if(results.length===quantity) return json(batch?results:results[0],201);
     if(manualCode) return error('Acest cod este deja rezervat. Alege altul.',409);
   }

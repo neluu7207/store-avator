@@ -584,7 +584,7 @@ document.addEventListener('avator:admin-logout',()=>{
 const orderNotesRoot=byId('order-notes');
 orderNotesRoot.innerHTML=`
 <section class="panel">
-  <div class="actions"><button type="button" class="gold" data-new>Notă nouă</button>
+  <div class="actions"><button type="button" class="gold" data-new>Notă nouă</button><a class="outline" href="#istoric-note">Istoric note de comandă</a>
     <a class="outline" href="#firma">Siglă, semnătură și ștampilă PNG</a></div>
   <h2>Serie și număr</h2>
   <form data-number class="fields">
@@ -593,7 +593,7 @@ orderNotesRoot.innerHTML=`
     <div class="actions"><button class="outline">Salvează numerotarea</button>
       <button type="button" class="outline" data-reset>Resetează pornirea la 1</button></div>
   </form>
-  <p data-number-status role="status"></p>
+  <p data-issued role="status"></p><p data-number-status role="status"></p>
 </section>
 <form class="panel fiscal-form" data-editor hidden>
   <h2>Ciornă notă de comandă</h2>
@@ -616,8 +616,8 @@ orderNotesRoot.innerHTML=`
   <p data-editor-status role="status"></p>
 </form>
 <section class="panel">
-  <h2>Istoric note de comandă</h2>
-  <form class="fiscal-range" data-range>
+  <a class="outline" href="#note-comanda">Înapoi la nota de comandă</a>
+  <form class="fiscal-range" style="display:flex;flex-wrap:wrap;gap:12px" data-range>
     ${fiscalInput('from','De la','type="date"')}${fiscalInput('to','Până la','type="date"')}
     <button class="outline">Aplică perioada</button>
   </form>
@@ -633,7 +633,9 @@ orderNotesRoot.innerHTML=`
   <iframe title="Previzualizare PDF" style="width:100%;height:68vh;border:0"></iframe></div>
 </dialog>`;
 
-const noteGet=name=>orderNotesRoot.querySelector('[data-'+name+']');
+const historyPage=byId('notes-history-page');
+historyPage.append(orderNotesRoot.querySelector('[data-range]').closest('section'));
+const noteGet=name=>historyPage.querySelector('[data-'+name+']')||orderNotesRoot.querySelector('[data-'+name+']');
 const noteForm=noteGet('editor'), noteLineList=noteGet('lines'), noteRange=noteGet('range'), notePreview=noteGet('preview');
 const noteNumberForm=noteGet('number'), noteStatus=noteGet('status');
 let noteEdit, noteReady, notePreviewUrl, noteOffset=0, noteLoadVersion=0;
@@ -733,7 +735,7 @@ function noteHistoryCard(row){
     const status={confirmed:'Confirmat',paid:'Plătit',excluded:'Exclus',pending:'În așteptare'}[row.commission_state];
     card.append(el('p',['Comision promotor '+fiscalMoney(row.commission),row.promoter_name,row.promoter_code,status].filter(Boolean).join(' · ')));
   }
-  if(!row.issued_at)actions.append(action('Editează și previzualizează',openOrderNote));
+  if(!row.issued_at)actions.append(action('Editează și previzualizează',doc=>{location.hash='note-comanda';openOrderNote(doc);}));
   else if(row.legacy!==2)actions.append(
     action('Descarcă PDF',doc=>fiscalPdf(notePdfInput(doc))),
     action('Preia în factură',doc=>transferOrderNote(doc,'invoice')),
@@ -805,7 +807,6 @@ noteForm.onsubmit=async event=>{
     current.revision=saved.revision;
     noteGet('editor-status').textContent='Ciorna a fost salvată.';
     noteGet('discount').textContent=noteReductionText(saved);
-    loadOrderNotes();
     if(button.value!=='preview')return;
     const row=await fiscalData('/note/'+current.id,'POST',{action:'preview',revision:current.revision});
     const {bytes}=await fiscalPdf(notePdfInput(row),null,true);
@@ -825,15 +826,14 @@ noteGet('issue').onclick=async event=>{
   try{
     const row=await fiscalData('/note/'+noteReady.id,'POST',{action:'issue',revision:noteReady.revision});
     notePreview.close();noteForm.hidden=true;noteEdit=null;noteOffset=0;
-    await loadOrderNotes();
     loadNoteNumber().catch(error=>{noteGet('number-status').textContent=error.message;});
-    noteStatus.textContent='Notă emisă: '+notePdfInput(row).reference+'.';
+    noteGet('issued').textContent='Notă emisă: '+notePdfInput(row).reference+'.';
   }catch(error){noteGet('preview-status').textContent=error.message;}
   finally{button.disabled=false;}
 };
 document.addEventListener('avator:admin-page',event=>{
+  if(event.detail==='istoric-note')return loadOrderNotes();
   if(event.detail!=='note-comanda')return;
-  loadOrderNotes();
   loadNoteNumber().catch(error=>{noteGet('number-status').textContent=error.message;});
 });
 document.addEventListener('avator:admin-logout',()=>{

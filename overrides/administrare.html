@@ -35,6 +35,7 @@
    </div>
    <div class="admin-nav-group"><span class="admin-nav-label">Financiar</span>
    <a href="#note-comanda"><span class="admin-nav-icon" aria-hidden="true">▤</span>Notă de comandă</a>
+   <a href="#istoric-note"><span class="admin-nav-icon" aria-hidden="true">▤</span>Istoric note de comandă</a>
    <a href="#facturi"><span class="admin-nav-icon" aria-hidden="true">▤</span>Facturi</a>
    <a href="#chitante"><span class="admin-nav-icon" aria-hidden="true">▣</span>Chitanțe</a>
    <a href="#numerotare"><span class="admin-nav-icon" aria-hidden="true">#</span>Serii și numere</a>
@@ -206,6 +207,7 @@
 <p id="shop-state-status" role="status"></p></form><section class="panel" id="shop-settings">
 <template id="settings-form-template"><form id="settings-form"><h2>Date comerciale și de plată</h2><label>Denumirea comerciantului<input name="merchant" maxlength="500"></label><label>CUI și număr registru<input name="registration" maxlength="500"></label><label>Sediu<input name="address" maxlength="500"></label><label>E-mail de contact<input name="email" maxlength="500"></label><label>Beneficiar<input name="holder" maxlength="500"></label><label>IBAN<input name="iban" maxlength="500"></label><label>WhatsApp în format internațional<input name="whatsapp" maxlength="500"></label><label>Termeni și condiții<textarea name="terms" rows="4" maxlength="3000"></textarea></label><label>Politica de confidențialitate<textarea name="privacy" rows="4" maxlength="3000"></textarea></label><label>Livrare, retur și reclamații<textarea name="returns" rows="4" maxlength="3000"></textarea></label><button class="gold" type="submit">Salvează setările</button></form></template><p id="settings-status" role="status"></p></section></section>
   <section data-admin-page="note-comanda" hidden><div id="order-notes"></div></section>
+  <section data-admin-page="istoric-note" id="notes-history-page" hidden></section>
   <section data-admin-page="facturi" hidden><div id="invoice-page"></div></section>
   <section data-admin-page="chitante" hidden><div id="receipt-page"></div></section>
   <section data-admin-page="numerotare" hidden>
@@ -258,6 +260,18 @@
     <div class="fields">
      <label id="gift-mode-field">Mod de generare<select name="mode"><option value="named">Card cu nume</option><option value="batch">Carduri fără nume</option></select></label>
      <label id="gift-code-field">Cod propriu (opțional)<input name="customCode" minlength="2" maxlength="32" pattern="[A-Za-z0-9_\-]{2,32}" autocomplete="off" placeholder="Lasă gol pentru cod automat"></label>
+     <div id="gift-import" style="grid-column:1/-1;min-width:0">
+      <button type="button" class="outline" id="gift-open">Preia dintr-o comandă</button>
+      <div id="gift-picker" hidden>
+       <label>Nume client sau număr comandă<input type="search" id="gift-query" maxlength="80"></label>
+       <button type="button" class="outline" id="gift-search">Caută</button>
+       <label>Comandă<select id="gift-orders" style="max-width:100%"></select></label>
+       <button type="button" class="outline" id="gift-more" hidden>Mai multe comenzi</button>
+       <button type="button" class="gold" id="gift-copy" disabled>Preia datele clientului</button>
+       <p id="gift-feedback" role="status"></p>
+      </div>
+     </div>
+     <label id="gift-email-field">E-mailul destinatarului<input type="email" name="recipientEmail" maxlength="150" autocomplete="off"></label>
      <label id="gift-recipient-field">Numele destinatarului<input name="recipient" required maxlength="100" autocomplete="off"></label>
      <label id="gift-quantity-field" hidden>Număr de persoane<input name="quantity" type="number" value="1" min="1" max="100" step="1" required disabled></label>
      <label>Tipul voucherului<select name="kind"><option value="percent">Reducere procentuală</option><option value="amount">Sumă fixă în lei</option></select></label>
@@ -299,13 +313,13 @@
   <section data-admin-page="firma" hidden><div id="fiscal-profile"></div></section>
  </main>
 </div>
-<script src="/admin-requests.js?v=noul-registru-note" defer></script>
+<script src="/admin-requests.js?v=istoric-card-email" defer></script>
 <script src="/admin-order-workflow.js?v=panou-avator" defer></script>
 <script src="/vendor/pdf-lib.min.js" defer></script>
 <script src="/fiscal-export.js?v=noul-registru-note" defer></script>
-<script src="/fiscal-admin.js?v=note-reduceri-comisioane" defer></script>
+<script src="/fiscal-admin.js?v=istoric-card-email" defer></script>
 <script src="/voucher-pdf.js?v=contrast-si-aliniate" defer></script>
-<script src="/admin-vouchers.js?v=contrast-si-aliniate" defer></script>
+<script src="/admin-vouchers.js?v=istoric-card-email" defer></script>
 <script src="/admin-promotions.js?v=gestiune-vouchere" defer></script>
 <script src="/admin-notifications.js?v=incetari" defer></script>
 <script src="/admin-orders.js?v=prietenie" defer></script>
