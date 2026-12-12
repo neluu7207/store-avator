@@ -439,11 +439,17 @@ async function adminOrderNotes(request,env,id,params) {
        !Number.isSafeInteger(offset)||offset<0)return error('Verifică perioada și pagina.',400);
     const {results}=await env.DB.prepare(
       `SELECT * FROM (
-        SELECT id,date,series,number,issued_at,value,revision,0 AS legacy FROM avator_order_notes
+        SELECT id,date,series,number,issued_at,value,revision,0 AS legacy,
+          NULL AS promoter_code,NULL AS promoter_name,NULL AS commission,NULL AS commission_state,NULL AS buyer_name
+        FROM avator_order_notes
         UNION ALL
-        SELECT id,substr(note_issued_at,1,10),note_series,note_number,note_issued_at,
-          NULL,NULL,CASE WHEN purged_at IS NULL THEN 1 ELSE 2 END
-        FROM shop_orders WHERE note_number IS NOT NULL AND id NOT IN (SELECT id FROM launch_excluded_requests)
+        SELECT o.id,substr(o.note_issued_at,1,10),o.note_series,o.note_number,o.note_issued_at,
+          NULL,NULL,CASE WHEN o.purged_at IS NULL THEN 1 ELSE 2 END,
+          c.code,p.name,c.commission,c.state,json_extract(o.data,'$.contact.name')
+        FROM shop_orders o
+        LEFT JOIN partner_commissions c ON c.order_id=o.id AND COALESCE(json_extract(o.data,'$.demo'),0)=0
+        LEFT JOIN shop_partners p ON p.code=c.code
+        WHERE o.note_number IS NOT NULL AND o.id NOT IN (SELECT id FROM launch_excluded_requests)
       ) WHERE date BETWEEN ? AND ? ORDER BY date DESC,issued_at DESC,id LIMIT 51 OFFSET ?`
     ).bind(from,to,offset).all();
     return json({rows:results.slice(0,50).map(row=>({...row,value:JSON.parse(row.value)})),more:results.length>50});
@@ -470,11 +476,15 @@ async function adminOrderNotes(request,env,id,params) {
       !buyer.name||!validFiscalLines(lines)||!(/^[A-Z]{2}$/.test(buyer.country))||documentTotals(lines).gross<0){
       return error('Verifică data, clientul și pozițiile notei.',400);
     }
-    const value=JSON.stringify({buyer,lines,amount:documentTotals(lines).gross,notes:shopText(input.notes,500),profile});
+    let priced;
+    try{priced=await quoteFiscalDiscount(env,lines,input.discountCode,input.discountEmail,null);}
+    catch(cause){return error(cause.message,400);}
+    const amount=documentTotals(priced.lines).gross;
+    const value=JSON.stringify({buyer,...priced,amount,notes:shopText(input.notes,500),profile});
     const result=revision===0
       ? await env.DB.prepare('INSERT INTO avator_order_notes(id,date,value) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING').bind(id,date,value).run()
       : await env.DB.prepare('UPDATE avator_order_notes SET date=?,value=?,revision=revision+1,preview_revision=NULL WHERE id=? AND revision=? AND issued_at IS NULL').bind(date,value,id,revision).run();
-    return result.meta.changes?json({id,revision:revision+1}):error('Ciorna a fost modificată sau emisă. Reîncarcă istoricul.',409);
+    return result.meta.changes?json({id,revision:revision+1,amount,discount:priced.discount}):error('Ciorna a fost modificată sau emisă. Reîncarcă istoricul.',409);
   }
   if(method!=='POST')return error('Metodă nepermisă.',405);
   if(input.action==='preview'){
@@ -482,13 +492,27 @@ async function adminOrderNotes(request,env,id,params) {
     return row?json({...row,value:JSON.parse(row.value)}):error('Ciorna s-a schimbat. Salvează și reia previzualizarea.',409);
   }
   if(input.action==='issue'){
+    const draft=await env.DB.prepare('SELECT value FROM avator_order_notes WHERE id=? AND revision=? AND preview_revision=revision AND issued_at IS NULL').bind(id,revision).first();
+    if(!draft)return error('Previzualizează versiunea curentă înainte de emitere.',409);
+    const value=JSON.parse(draft.value);
+    let guard={sql:'',params:[]};
+    if(value.discount){
+      const {code,email,lineCount}=value.discount;
+      try{
+        const {discount}=await quoteFiscalDiscount(env,value.lines.slice(0,-lineCount),code,email,null);
+        if(JSON.stringify(discount)!==JSON.stringify(value.discount))throw Error('Reducere modificată');
+        guard=await promotionGuard(discount);
+      }catch{
+        return error('Codul de reducere s-a modificat. Verifică și previzualizează din nou nota.',409);
+      }
+    }
     const now=new Date().toISOString();
     const row=await env.DB.prepare(`UPDATE avator_order_notes SET
       series=(SELECT note_series FROM order_numbering WHERE id=1),
       number=(SELECT MAX(n.note_next,COALESCE((SELECT MAX(t.note_number)+1 FROM shop_orders t WHERE t.note_series=n.note_series),1),
         COALESCE((SELECT MAX(m.number)+1 FROM avator_order_notes m WHERE m.series=n.note_series),1))
         FROM order_numbering n WHERE n.id=1),issued_at=?
-      WHERE id=? AND revision=? AND preview_revision=revision AND issued_at IS NULL RETURNING *`).bind(now,id,revision).first();
+      WHERE id=? AND revision=? AND preview_revision=revision AND issued_at IS NULL`+guard.sql+' RETURNING *').bind(now,id,revision,...guard.params).first();
     return row?json({...row,value:JSON.parse(row.value)}):error('Previzualizează versiunea curentă înainte de emitere.',409);
   }
   return error('Acțiune necunoscută.',400);

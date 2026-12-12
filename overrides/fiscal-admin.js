@@ -152,7 +152,7 @@ function fiscalPage(kind,root,registry) {
     finally{if(sequence===searchVersion)orderApply.disabled=!orderSelect.value;}
   });
   const lineList=form.querySelector('[data-lines]');
-  let editing, orderId, noteId, orderDiscount, quoteVersion=0, quoteTimer;
+  let editing, orderId, noteId, invoiceDiscountEmail, orderDiscount, quoteVersion=0, quoteTimer;
   const estimate=()=>{
     if(!invoice)return;
     const total=fiscalSum(fiscalLines(readLines()),'gross');
@@ -173,7 +173,7 @@ function fiscalPage(kind,root,registry) {
     status.textContent='Se verifică reducerea…';
     quoteTimer=setTimeout(async()=>{
       try{
-        const {discount}=await fiscalData('/reducere','POST',{code,lines:readLines()});
+        const {discount}=await fiscalData('/reducere','POST',{code,email:invoiceDiscountEmail,lines:readLines()});
         if(version!==quoteVersion||form.hidden||!discount)return;
         status.textContent='Reducere '+discount.code+': '+fiscalMoney(discount.amount);
         show(discount.amount);
@@ -273,6 +273,7 @@ function fiscalPage(kind,root,registry) {
     form.reset();form.hidden=false;dirty=false;editorStatus.textContent='';
     editing=doc?.id || crypto.randomUUID();orderId=order?.id??doc?.order_id??null;noteId=doc?.noteId??doc?.value?.noteId??null;
     const value=doc?.value;
+    invoiceDiscountEmail=value?.discount?.email||'';
     setFiscalForm(form,{date:doc?.date||todayFiscal(),...value?.buyer,due:value?.due,notes:value?.notes,reason:value?.reason,
       words:value?.words,amount:value?.amount===undefined?'':value.amount/100});
     if(invoice) {
@@ -401,7 +402,7 @@ function fiscalPage(kind,root,registry) {
     buyer.country=buyer.country.trim().toUpperCase();
     try{
       await fiscalData('','PUT',{kind,id:editing,date:data.date,due:data.due,notes:data.notes,orderId,noteId,buyer,
-        discountCode:data.discountCode,lines:invoice?readLines():[],amount:invoice?undefined:Math.round(Number(data.amount)*100),reason:data.reason,words:data.words});
+        discountCode:data.discountCode,discountEmail:invoiceDiscountEmail,lines:invoice?readLines():[],amount:invoice?undefined:Math.round(Number(data.amount)*100),reason:data.reason,words:data.words});
       form.hidden=true;dirty=false;
       editorStatus.replaceChildren(document.createTextNode('Ciorna a fost salvată. '),
         fiscalButton('Deschide registrul pentru emitere',()=>jumpToRegistry(kind)));
@@ -600,6 +601,12 @@ orderNotesRoot.innerHTML=`
   <h3>Client</h3><div class="fields">${fiscalFieldsHtml}</div>
   <h3>Produse și servicii</h3><div data-lines></div>
   <button type="button" class="outline" data-line>Adaugă poziție</button>
+  <div class="fields">
+    ${fiscalInput('discountCode','Cod de reducere','maxlength="32" autocomplete="off"')}
+    ${fiscalInput('discountEmail','E-mail pentru verificarea codului (opțional)','type="email" maxlength="150"')}
+  </div>
+  <button type="button" class="outline" data-quote>Aplică reducerea</button>
+  <p data-discount role="status"></p>
   <label>Mențiuni<textarea name="notes" rows="3" maxlength="500"></textarea></label>
   <div class="actions">
     <button class="outline" value="save">Salvează ciorna</button>
@@ -637,21 +644,25 @@ function noteAddLine(line){
     fiscalInput('quantity','Cantitate','required type="number" min=".01" max="100000" step=".01"')+
     fiscalInput('unit','Unitate','required maxlength="12"')+
     fiscalInput('price','Preț unitar (lei)','required type="number" min="-1000000" max="1000000" step=".01"')+
-    fiscalInput('rate','TVA (%)','required type="number" min="0" max="100" step=".01"');
+    fiscalInput('rate','TVA (%)','required type="number" min="0" max="100" step=".01"')+
+    fiscalInput('code','Cod produs din catalog (opțional)','maxlength="32"');
   const controls=row.querySelectorAll('input');
-  [line?.title||'',line?.quantity??1,line?.unit||'buc',line?.price==null?'':line.price/100,line?.rate??0]
+  [line?.title||'',line?.quantity??1,line?.unit||'buc',line?.price==null?'':line.price/100,line?.rate??0,line?.code||'']
     .forEach((value,i)=>{controls[i].value=value;});
-  row.dataset.code=line?.code||'';
-  row.append(fiscalButton('Scoate poziția',()=>{row.remove();if(!noteLineList.children.length)noteAddLine();}));
+  row.append(fiscalButton('Scoate poziția',()=>{row.remove();resetNoteQuote();if(!noteLineList.children.length)noteAddLine();}));
   noteLineList.append(row);
 }
 function openOrderNote(row){
+  resetNoteQuote();
   noteReady=null;
   noteEdit={id:row?.id||crypto.randomUUID(),revision:row?.revision||0};
   noteForm.reset();noteForm.hidden=false;noteGet('editor-status').textContent='';
-  setFiscalForm(noteForm,{date:row?.date||todayFiscal(),...row?.value?.buyer,notes:row?.value?.notes});
+  const value=row?.value, discount=value?.discount;
+  setFiscalForm(noteForm,{date:row?.date||todayFiscal(),...value?.buyer,notes:value?.notes,discountCode:discount?.code,discountEmail:discount?.email});
   noteLineList.replaceChildren();
-  for(const line of row?.value?.lines?.length?row.value.lines:[undefined])noteAddLine(line);
+  const lines=discount?.lineCount?value.lines.slice(0,-discount.lineCount):value?.lines;
+  for(const line of lines?.length?lines:[undefined])noteAddLine(line);
+  noteGet('discount').textContent=discount?noteReductionText(value):'';
   noteForm.elements.date.focus();
 }
 function notePdfInput(row){
@@ -688,11 +699,11 @@ noteGet('reset').onclick=()=>saveNoteNumber('reset');
 
 function transferOrderNote(row,kind){
   const source=notePdfInput(row);
-  const {buyer,lines,amount,notes}=source.value;
+  const {buyer,lines,amount,notes,discount}=source.value;
   if((kind==='receipt'&&!(amount>0))||(kind==='invoice'&&lines.some(line=>line.unknown||line.price==null))){
     throw Error('Completează și confirmă prețurile notei înainte de preluare.');
   }
-  const doc={noteId:row.id,value:{buyer,amount,lines,notes,reason:'Contravaloare notă de comandă '+source.reference}};
+  const doc={noteId:row.id,value:{buyer,amount,lines,notes,discount,reason:'Contravaloare notă de comandă '+source.reference}};
   const page=kind==='invoice'?'facturi':'chitante';
   const open=()=> (kind==='invoice'?invoicePage:receiptPage).open(doc);
   if(activePage===page)open();
@@ -706,7 +717,8 @@ function transferOrderNote(row,kind){
 function noteHistoryCard(row){
   const card=el('article');
   const reference=row.number?row.series+'-'+String(row.number).padStart(4,'0'):'Ciornă fără număr';
-  card.append(el('strong',reference+(row.value?.buyer?.name?' · '+row.value.buyer.name:'')),
+  const buyer=row.value?.buyer?.name||row.buyer_name;
+  card.append(el('strong',reference+(buyer?' · '+buyer:'')),
     el('p',[row.date,row.legacy===2?'Comandă arhivată':row.legacy?'Din magazin':row.issued_at?'Emisă':'Ciornă',
     row.value?fiscalMoney(row.value.amount):''].filter(Boolean).join(' · ')));
   const actions=el('div');actions.className='actions';
@@ -716,6 +728,11 @@ function noteHistoryCard(row){
     catch(error){noteStatus.textContent=error.message;}
     finally{button.disabled=false;}
   });
+  if(row.value?.discount)card.append(el('p',noteReductionText(row.value)));
+  if(row.promoter_code&&row.commission!=null){
+    const status={confirmed:'Confirmat',paid:'Plătit',excluded:'Exclus',pending:'În așteptare'}[row.commission_state];
+    card.append(el('p',['Comision promotor '+fiscalMoney(row.commission),row.promoter_name,row.promoter_code,status].filter(Boolean).join(' · ')));
+  }
   if(!row.issued_at)actions.append(action('Editează și previzualizează',openOrderNote));
   else if(row.legacy!==2)actions.append(
     action('Descarcă PDF',doc=>fiscalPdf(notePdfInput(doc))),
@@ -739,7 +756,7 @@ noteRange.onsubmit=event=>{event.preventDefault();noteOffset=0;loadOrderNotes();
 noteGet('prev').onclick=()=>{noteOffset=Math.max(0,noteOffset-50);loadOrderNotes();};
 noteGet('next').onclick=()=>{noteOffset+=50;loadOrderNotes();};
 noteGet('new').onclick=()=>openOrderNote();
-noteGet('line').onclick=()=>noteAddLine();
+noteGet('line').onclick=()=>{resetNoteQuote();noteAddLine();};
 noteGet('close-editor').onclick=()=>{noteForm.hidden=true;noteEdit=null;};
 noteGet('close-preview').onclick=()=>notePreview.close();
 notePreview.addEventListener('close',()=>{
@@ -748,21 +765,46 @@ notePreview.addEventListener('close',()=>{
   notePreview.querySelector('iframe').removeAttribute('src');
 });
 
+function readNoteLines(){
+  return [...noteLineList.children].map(row=>{
+    const [title,quantity,unit,price,rate,code]=[...row.querySelectorAll('input')].map(input=>input.value);
+    return {title,quantity:Number(quantity),unit,price:Math.round(Number(price)*100),rate:Number(rate),code};
+  });
+}
+function noteReductionText({amount,discount}){
+  return (discount?'Reducere '+discount.code+': '+fiscalMoney(discount.amount)+' · ':'')+'Total: '+fiscalMoney(amount);
+}
+let noteQuoteVersion=0;
+function resetNoteQuote(){noteQuoteVersion++;noteGet('discount').textContent='';}
+noteForm.addEventListener('input',resetNoteQuote);
+noteGet('quote').onclick=async event=>{
+  const code=noteForm.elements.discountCode.value.trim();
+  if(!code){noteGet('discount').textContent='Introdu codul de reducere.';return;}
+  if(!noteForm.reportValidity())return;
+  const version=++noteQuoteVersion, button=event.currentTarget;
+  const lines=readNoteLines(), email=noteForm.elements.discountEmail.value;
+  button.disabled=true;
+  try{
+    const priced=await fiscalData('/reducere','POST',{code,email,lines});
+    if(version===noteQuoteVersion&&!noteForm.hidden)noteGet('discount').textContent=noteReductionText({
+      amount:fiscalSum(fiscalLines(priced.lines),'gross'),discount:priced.discount});
+  }catch(error){if(version===noteQuoteVersion)noteGet('discount').textContent=error.message;}
+  finally{button.disabled=false;}
+};
+
 noteForm.onsubmit=async event=>{
   event.preventDefault();
   const button=event.submitter, current=noteEdit;
   button.disabled=true;
   const fields=Object.fromEntries(new FormData(noteForm));
   const buyer=Object.fromEntries(['name','cif','registration','address','city','county','postcode','country'].map(field=>[field,fields[field]]));
-  const lines=[...noteLineList.children].map(row=>{
-    const [title,quantity,unit,price,rate]=[...row.querySelectorAll('input')].map(input=>input.value);
-    return {title,quantity:Number(quantity),unit,price:Math.round(Number(price)*100),rate:Number(rate),code:row.dataset.code};
-  });
   try{
-    const saved=await fiscalData('/note/'+current.id,'PUT',{revision:current.revision,date:fields.date,buyer,notes:fields.notes,lines});
+    const saved=await fiscalData('/note/'+current.id,'PUT',{revision:current.revision,date:fields.date,buyer,
+      notes:fields.notes,lines:readNoteLines(),discountCode:fields.discountCode,discountEmail:fields.discountEmail});
     if(noteEdit!==current||workspace.hidden)return;
     current.revision=saved.revision;
     noteGet('editor-status').textContent='Ciorna a fost salvată.';
+    noteGet('discount').textContent=noteReductionText(saved);
     loadOrderNotes();
     if(button.value!=='preview')return;
     const row=await fiscalData('/note/'+current.id,'POST',{action:'preview',revision:current.revision});
