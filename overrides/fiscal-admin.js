@@ -346,12 +346,11 @@ function fiscalPage(kind,root,registry) {
         await fiscalData('','DELETE',{id:doc.id});if(editing===doc.id)form.hidden=true;await load();
       }));
     }
-    if(invoice&&doc.status==='void'&&doc.value.testInvoice&&doc.value.profile?.invoiceTestMode){
+    if(invoice&&doc.status==='void'&&doc.series&&doc.number){
       buttons.append(action('Șterge definitiv',async()=>{
-        if(!confirm('Ștergi definitiv factura de test '+fiscalNumber(doc)+'? Numărul revine în seria de simulare.'))return;
-        await fiscalData('/stergere-test','DELETE',{id:doc.id,confirm:'STERGE-TEST'});
-        await load();
-        state.textContent='Factura de test a fost ștearsă definitiv. Numărul poate fi realocat.';
+        if(!confirm('Confirmi că factura anulată '+fiscalNumber(doc)+' este exclusiv de test și vrei să o ștergi definitiv? Numărul va fi reutilizat în aceeași serie. Acțiunea este ireversibilă.'))return;
+        await fiscalData('/stergere-test','DELETE',{id:doc.id,series:doc.series,number:doc.number,confirm:'CONFIRM-FACTURA-DE-TEST'});
+        if(await load())state.textContent='Factura de test '+fiscalNumber(doc)+' a fost ștearsă definitiv. Numărul este disponibil în aceeași serie.';
       }));
     }
     if(doc.status==='issued'){

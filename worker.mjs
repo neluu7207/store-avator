@@ -330,6 +330,7 @@ const fiscalKinds = ['invoice','receipt'];
 const fiscalDate = /^\d{4}-\d{2}-\d{2}$/;
 const fiscalSeries = /^[A-Z0-9][A-Z0-9-]{0,15}$/;
 const fiscalImage = /^[a-f0-9]{64}$/;
+const freeInvoiceSQL="SELECT MIN(r.number) AS available FROM fiscal_test_invoice_numbers r WHERE r.series=? AND NOT EXISTS (SELECT 1 FROM fiscal_documents occupied WHERE occupied.kind='invoice' AND occupied.series=r.series AND occupied.number=r.number)";
 const defaultFiscalProfile = {country:'RO',invoiceSeries:'AVT',invoiceNext:1,invoiceTestMode:false,receiptSeries:'CHI',receiptNext:1};
 const fiscalProfileFields = {
   name:150,cif:20,registration:40,address:180,city:80,county:60,postcode:12,
@@ -591,13 +592,15 @@ async function fiscalDocuments(request,env) {
   }
   if (route==='stergere-test' && method==='DELETE') {
     const data=await parse(request);
-    if(!SHOP_ID.test(data?.id||'') || data.confirm!=='STERGE-TEST') return error('Confirmare invalidă.',400);
-    const eligible="kind='invoice' AND id=? AND status='void' AND json_extract(value,'$.testInvoice')=1 AND EXISTS (SELECT 1 FROM fiscal_profile WHERE id=1 AND json_extract(value,'$.invoiceTestMode')=1)";
+    if(!SHOP_ID.test(data?.id||'') || data.confirm!=='CONFIRM-FACTURA-DE-TEST' ||
+       !Number.isSafeInteger(data.number)||data.number<1||typeof data.series!=='string')return error('Confirmare invalidă.',400);
+    const eligible="kind='invoice' AND status='void' AND id=? AND series=? AND number=?";
+    const args=[data.id,data.series,data.number];
     const [,result]=await env.DB.batch([
-      env.DB.prepare("INSERT OR IGNORE INTO fiscal_test_invoice_numbers SELECT series,number FROM fiscal_documents WHERE number IS NOT NULL AND "+eligible).bind(data.id),
-      env.DB.prepare("DELETE FROM fiscal_documents WHERE "+eligible).bind(data.id)
+      env.DB.prepare("INSERT OR IGNORE INTO fiscal_test_invoice_numbers SELECT series,number FROM fiscal_documents WHERE "+eligible).bind(...args),
+      env.DB.prepare("DELETE FROM fiscal_documents WHERE "+eligible).bind(...args)
     ]);
-    return result.meta.changes ? json({ok:true}) : error('Doar facturile de test anulate pot fi șterse aici, în modul de simulare.',409);
+    return result.meta.changes ? json({ok:true}) : error('Factura anulată nu mai este disponibilă. Reîncarcă registrul.',409);
   }
   if (route==='curatare-test' && method==='DELETE') {
     const data=await parse(request);
@@ -655,10 +658,8 @@ async function fiscalDocuments(request,env) {
     const series=profile[row.kind+'Series'], next=profile[row.kind+'Next'];
     const testInvoice=row.kind==='invoice' && profile.invoiceTestMode;
     const fallback="MAX(?,COALESCE((SELECT MAX(number)+1 FROM fiscal_documents WHERE kind=d.kind AND series=?),1))";
-    const allocate=testInvoice
-      ? "COALESCE((SELECT MIN(r.number) FROM fiscal_test_invoice_numbers r WHERE r.series=? AND NOT EXISTS (SELECT 1 FROM fiscal_documents occupied WHERE occupied.kind='invoice' AND occupied.series=r.series AND occupied.number=r.number)),"+fallback+")"
-      : fallback;
-    const params=testInvoice?[series,next,series]:[next,series];
+    const allocate=row.kind==='invoice' ? "COALESCE(("+freeInvoiceSQL+"),"+fallback+")" : fallback;
+    const params=row.kind==='invoice'?[series,next,series]:[next,series];
     const modeGuard=row.kind==='invoice' ? " AND COALESCE((SELECT json_extract(value,'$.invoiceTestMode') FROM fiscal_profile WHERE id=1),0)=?" : '';
     const result=await env.DB.prepare(
       "UPDATE fiscal_documents AS d SET status='issued',series=?,number="+allocate+",value=? "+
@@ -1177,12 +1178,13 @@ async function numberRegister(request,env){
       env.DB.prepare('SELECT kind,series,MAX(number) AS last,COUNT(*) AS total FROM ('+numberRowsSQL+') GROUP BY kind,series ORDER BY kind,series').all(),
       env.DB.prepare('SELECT * FROM ('+numberRowsSQL+') WHERE (?=\'\' OR kind=?) AND (?=\'\' OR series=?) ORDER BY date DESC,kind,series,number DESC LIMIT 101 OFFSET ?').bind(kind,kind,series,series,offset).all()
     ]);
+    const free=await env.DB.prepare(freeInvoiceSQL).bind(fiscal.invoiceSeries||numberTypes.invoice.series).first();
     const configured=Object.entries(numberTypes).map(([key,type])=>{
       const profile=key==='order'||key==='note'?order:key==='contract'?partner:fiscal;
       const active=profile[type.source]||type.series;
       const start=(key==='order'||key==='note'?profile[key+'_next']:profile[type.number])||1;
       const last=used.results.find(row=>row.kind===key&&row.series===active)?.last||0;
-      return {kind:key,label:type.label,series:active,defaultSeries:type.series,start,last,next:Math.max(start,last+1)};
+      return {kind:key,label:type.label,series:active,defaultSeries:type.series,start,last,next:key==='invoice'&&free?.available?free.available:Math.max(start,last+1)};
     });
     return json({configured,series:used.results,rows:page.results.slice(0,100),more:page.results.length>100});
   }
