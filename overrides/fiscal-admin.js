@@ -738,6 +738,18 @@ function noteHistoryCard(row){
     action('Descarcă PDF',doc=>fiscalPdf(notePdfInput(doc))),
     action('Preia în factură',doc=>transferOrderNote(doc,'invoice')),
     action('Preia în chitanță',doc=>transferOrderNote(doc,'receipt')));
+  if(row.issued_at&&row.number)actions.append(fiscalButton('Șterge definitiv',async event=>{
+    if(!confirm('Ștergi definitiv nota '+reference+(buyer?' pentru '+buyer:'')+'? Numărul va putea fi refolosit în aceeași serie. Comanda, facturile și chitanțele rămân intacte. Acțiunea este ireversibilă.'))return;
+    const button=event.currentTarget;
+    button.disabled=true;
+    try{
+      await fiscalData('/note/'+row.id,'DELETE',{confirm:'DELETE-NOTE',shop:Boolean(row.legacy),
+        series:row.series,number:row.number,issuedAt:row.issued_at});
+      card.remove();
+      if(noteOffset&&!noteGet('history').childElementCount)noteOffset=Math.max(0,noteOffset-50);
+      await loadOrderNotes();
+    }catch(error){noteStatus.textContent=error.message;button.disabled=false;}
+  }));
   card.append(actions);return card;
 }
 async function loadOrderNotes(){

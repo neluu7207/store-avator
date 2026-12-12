@@ -431,6 +431,14 @@ async function quoteFiscalDiscount(env,lines,rawCode,rawEmail,order){
     gift:!!promotion.gift,managed:!!promotion.managed,percent:promotion.percent||0,revision:promotion.revision||0}};
 }
 
+const nextNoteSQL=`SELECT COALESCE(
+  (SELECT MIN(r.number) FROM available_note_numbers r WHERE r.series=n.note_series
+    AND NOT EXISTS(SELECT 1 FROM shop_orders WHERE note_series=r.series AND note_number=r.number)
+    AND NOT EXISTS(SELECT 1 FROM avator_order_notes WHERE series=r.series AND number=r.number)),
+  MAX(n.note_next,COALESCE((SELECT MAX(note_number)+1 FROM shop_orders WHERE note_series=n.note_series),1),
+    COALESCE((SELECT MAX(number)+1 FROM avator_order_notes WHERE series=n.note_series),1))
+) AS next FROM order_numbering n WHERE n.id=1`;
+
 async function adminOrderNotes(request,env,id,params) {
   const method=request.method;
   if(method==='GET'&&!id){
@@ -456,6 +464,18 @@ async function adminOrderNotes(request,env,id,params) {
     return json({rows:results.slice(0,50).map(row=>({...row,value:JSON.parse(row.value)})),more:results.length>50});
   }
   if(!SHOP_ID.test(id||''))return error('Notă indisponibilă.',404);
+  if(method==='DELETE'){
+    const data=await parse(request);
+    if(data?.confirm!=='DELETE-NOTE'||typeof data.shop!=='boolean'||typeof data.series!=='string'||
+       !Number.isSafeInteger(data.number)||typeof data.issuedAt!=='string')return error('Confirmare invalidă.',400);
+    const sql=data.shop
+      ? `UPDATE shop_orders SET note_number=NULL,note_series=NULL,note_issued_at=NULL,note_deleted=1
+         WHERE id=? AND note_series=? AND note_number=? AND note_issued_at=?
+         AND id NOT IN (SELECT id FROM launch_excluded_requests)`
+      : 'DELETE FROM avator_order_notes WHERE id=? AND series=? AND number=? AND issued_at=?';
+    const result=await env.DB.prepare(sql).bind(id,data.series,data.number,data.issuedAt).run();
+    return result.meta.changes?json({ok:true}):error('Nota nu mai este disponibilă. Reîncarcă istoricul.',409);
+  }
   const table='avator_order_notes';
   if(method==='GET'){
     const row=await env.DB.prepare('SELECT * FROM '+table+' WHERE id=?').bind(id).first();
@@ -510,9 +530,7 @@ async function adminOrderNotes(request,env,id,params) {
     const now=new Date().toISOString();
     const row=await env.DB.prepare(`UPDATE avator_order_notes SET
       series=(SELECT note_series FROM order_numbering WHERE id=1),
-      number=(SELECT MAX(n.note_next,COALESCE((SELECT MAX(t.note_number)+1 FROM shop_orders t WHERE t.note_series=n.note_series),1),
-        COALESCE((SELECT MAX(m.number)+1 FROM avator_order_notes m WHERE m.series=n.note_series),1))
-        FROM order_numbering n WHERE n.id=1),issued_at=?
+      number=(${nextNoteSQL}),issued_at=?
       WHERE id=? AND revision=? AND preview_revision=revision AND issued_at IS NULL`+guard.sql+' RETURNING *').bind(now,id,revision,...guard.params).first();
     return row?json({...row,value:JSON.parse(row.value)}):error('Previzualizează versiunea curentă înainte de emitere.',409);
   }
@@ -985,8 +1003,8 @@ async function assignOrderNumbers(env,id,includeOrder=true) {
     'order_number=CASE WHEN ?=1 THEN COALESCE(order_number, (SELECT MAX(n.order_next,COALESCE((SELECT MAX(t.order_number)+1 FROM shop_orders t WHERE t.order_series=n.order_series),1)) FROM order_numbering n WHERE n.id=1)) ELSE order_number END, '+
     'note_issued_at=COALESCE(note_issued_at,?), '+
     'note_series=COALESCE(note_series,(SELECT note_series FROM order_numbering WHERE id=1)), '+
-    'note_number=COALESCE(note_number,(SELECT MAX(n.note_next,COALESCE((SELECT MAX(t.note_number)+1 FROM shop_orders t WHERE t.note_series=n.note_series),1),COALESCE((SELECT MAX(m.number)+1 FROM avator_order_notes m WHERE m.series=n.note_series),1)) FROM order_numbering n WHERE n.id=1)) '+
-    "WHERE id=? AND status='received' AND purged_at IS NULL"
+    'note_number=COALESCE(note_number,('+nextNoteSQL+')) '+
+    "WHERE id=? AND status='received' AND purged_at IS NULL AND note_deleted=0"
   ).bind(Number(includeOrder),Number(includeOrder),new Date().toISOString(),id).run();
 }
 
@@ -1134,6 +1152,7 @@ async function orderManagement(request,env) {
   if(route==='nota' && method==='POST'){
     await assignOrderNumbers(env,id,false);
     const numbered=await env.DB.prepare('SELECT * FROM shop_orders WHERE id=?').bind(id).first();
+    if(numbered?.note_deleted)return error('Nota de comandă a fost ștearsă definitiv.',410);
     const profile=await getFiscalProfile(env);
     return json({...customerOrderDocument(numbered,profile),profile});
   }
@@ -1179,12 +1198,13 @@ async function numberRegister(request,env){
       env.DB.prepare('SELECT * FROM ('+numberRowsSQL+') WHERE (?=\'\' OR kind=?) AND (?=\'\' OR series=?) ORDER BY date DESC,kind,series,number DESC LIMIT 101 OFFSET ?').bind(kind,kind,series,series,offset).all()
     ]);
     const free=await env.DB.prepare(freeInvoiceSQL).bind(fiscal.invoiceSeries||numberTypes.invoice.series).first();
+    const noteNumber=await env.DB.prepare(nextNoteSQL).first();
     const configured=Object.entries(numberTypes).map(([key,type])=>{
       const profile=key==='order'||key==='note'?order:key==='contract'?partner:fiscal;
       const active=profile[type.source]||type.series;
       const start=(key==='order'||key==='note'?profile[key+'_next']:profile[type.number])||1;
       const last=used.results.find(row=>row.kind===key&&row.series===active)?.last||0;
-      return {kind:key,label:type.label,series:active,defaultSeries:type.series,start,last,next:key==='invoice'&&free?.available?free.available:Math.max(start,last+1)};
+      return {kind:key,label:type.label,series:active,defaultSeries:type.series,start,last,next:key==='note'?noteNumber.next:key==='invoice'&&free?.available?free.available:Math.max(start,last+1)};
     });
     return json({configured,series:used.results,rows:page.results.slice(0,100),more:page.results.length>100});
   }
@@ -1981,6 +2001,7 @@ async function shop(request,env,manual=false) {
   if (action==='documente' && request.method==='GET' && order.status==='received' && (order.token_hash===hash||order.share_hash===hash)) {
     await assignOrderNumbers(env,id,false);
     const numbered=await env.DB.prepare('SELECT * FROM shop_orders WHERE id=?').bind(id).first();
+    if(numbered?.note_deleted)return shopError('Nota de comandă nu mai este disponibilă.',410);
     return json(customerOrderDocument(numbered,await getFiscalProfile(env)));
   }
   if (order.token_hash!==hash) return shopError('Comanda nu este disponibilă.',404);
