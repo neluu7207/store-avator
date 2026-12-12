@@ -311,7 +311,7 @@ function fiscalPage(kind,root,registry) {
   }
   function documentCard(doc){
     const card=el('article');
-    const label={draft:'Ciornă',issued:'Emis',void:'Anulat'}[doc.status];
+    const label={draft:'Ciornă',issued:'Emis',void:'Anulat'}[doc.status]+(doc.value.testInvoice?' · Simulare':'');
     card.append(el('strong',fiscalNumber(doc)+' · '+doc.value.buyer.name),el('p',doc.date+' · '+label+' · '+fiscalMoney(doc.value.amount)));
     if(invoice&&doc.value.discount?.code){
       card.append(el('p','Cod de reducere '+doc.value.discount.code+' · '+fiscalMoney(doc.value.discount.amount)));
@@ -324,7 +324,7 @@ function fiscalPage(kind,root,registry) {
     });
     buttons.append(action('Descarcă PDF',()=>fiscalPdf(doc)));
     if(invoice&&doc.status==='issued') {
-      buttons.append(action('Descarcă XML RO e-Factura',()=>fiscalXml(doc)));
+      if(!doc.value.testInvoice)buttons.append(action('Descarcă XML RO e-Factura',()=>fiscalXml(doc)));
       buttons.append(action('Pregătește chitanță',()=>{
         receiptPage.open({order_id:doc.order_id,value:{buyer:doc.value.buyer,amount:doc.value.amount,reason:'Contravaloare factură '+fiscalNumber(doc)+' din '+doc.date}});
         location.hash='chitante';
@@ -342,6 +342,14 @@ function fiscalPage(kind,root,registry) {
       buttons.append(action('Șterge ciorna',async()=>{
         if(!confirm(invoice?'Ștergi definitiv această ciornă fără număr?':'Ștergi această ciornă?'))return;
         await fiscalData('','DELETE',{id:doc.id});if(editing===doc.id)form.hidden=true;await load();
+      }));
+    }
+    if(invoice&&doc.status==='void'&&doc.value.testInvoice&&doc.value.profile?.invoiceTestMode){
+      buttons.append(action('Șterge definitiv',async()=>{
+        if(!confirm('Ștergi definitiv factura de test '+fiscalNumber(doc)+'? Numărul revine în seria de simulare.'))return;
+        await fiscalData('/stergere-test','DELETE',{id:doc.id,confirm:'STERGE-TEST'});
+        await load();
+        state.textContent='Factura de test a fost ștearsă definitiv. Numărul poate fi realocat.';
       }));
     }
     if(doc.status==='issued'){
@@ -432,6 +440,8 @@ profileRoot.innerHTML=`<form class="panel">
  ${fiscalInput('invoiceNext','Număr de pornire facturi','required type="number" min="1" max="99999999"')}
  ${fiscalInput('receiptSeries','Serie chitanțe','required maxlength="16"')}
  ${fiscalInput('receiptNext','Număr de pornire chitanțe','required type="number" min="1" max="99999999"')}</div>
+ <label><input name="invoiceTestMode" type="checkbox"> Mod simulare facturi</label>
+ <button class="outline" type="button" data-clean-test hidden>Șterge definitiv facturile de test existente</button>
  <p class="muted">Dacă seria este deja folosită, numerotarea continuă după ultimul număr rezervat.</p>
  <h2>Logo, semnătură și ștampilă</h2>
  <div class="fields">${[['logo','Logo firmă'],['signature','Semnătură'],['stamp','Ștampilă']].map(([key,label])=>
@@ -446,6 +456,21 @@ profileRoot.innerHTML=`<form class="panel">
  <button class="gold" type="submit">Salvează datele de facturare</button><p role="status" id="fiscal-profile-status"></p></form>`;
 const profileForm=profileRoot.querySelector('form');
 const profileStatus=byId('fiscal-profile-status');
+const cleanTest=profileForm.querySelector('[data-clean-test]');
+function syncInvoiceTestProfile(){
+  profileForm.elements.invoiceTestMode.checked=Boolean(savedProfile.invoiceTestMode);
+  cleanTest.hidden=!savedProfile.invoiceTestMode||Boolean(savedProfile.invoiceTestCleanup);
+}
+cleanTest.addEventListener('click',async()=>{
+  if(!confirm('Ștergi definitiv toate facturile existente? Continuă doar dacă toate sunt exclusiv de test.'))return;
+  cleanTest.disabled=true;
+  try{
+    const result=await fiscalData('/curatare-test','DELETE',{confirm:'TOATE-SUNT-DE-TEST'});
+    await loadFiscalProfile();
+    profileStatus.textContent='Facturi de test șterse definitiv: '+result.deleted+'.';
+  }catch(e){profileStatus.textContent=e.message;}
+  finally{cleanTest.disabled=false;}
+});
 let savedProfile;
 const brandFields=['logo','stamp','signature'];
 const brandPreviewURLs=new Map();
@@ -484,7 +509,7 @@ async function loadFiscalProfile(){
     const current=await fiscalData('/profil');
     if(workspace.hidden)return;
     savedProfile=current;
-    setFiscalForm(profileForm,savedProfile);brandStatus();profileStatus.textContent='';
+    setFiscalForm(profileForm,savedProfile);syncInvoiceTestProfile();brandStatus();profileStatus.textContent='';
   } catch(e){profileStatus.textContent=e.message;}
 }
 for(const button of profileRoot.querySelectorAll('[data-remove]'))button.addEventListener('click',()=>{
@@ -500,6 +525,7 @@ profileForm.addEventListener('submit',async event=>{
   const button=event.submitter;button.disabled=true;
   const data={...savedProfile,...Object.fromEntries(new FormData(profileForm))};
   data.country=data.country.trim().toUpperCase();
+  data.invoiceTestMode=profileForm.elements.invoiceTestMode.checked;
   for(const field of ['signature','stamp']){
     data[field+'Style']={enabled:profileForm.elements[field+'Enabled'].checked,width:Number(data[field+'Width']),position:data[field+'Position']};
   }
@@ -511,7 +537,7 @@ profileForm.addEventListener('submit',async event=>{
     }
     savedProfile=await fiscalData('/profil','PUT',data);
     profileForm.reset();
-    setFiscalForm(profileForm,savedProfile);brandStatus();profileStatus.textContent='Datele de facturare au fost salvate.';
+    setFiscalForm(profileForm,savedProfile);syncInvoiceTestProfile();brandStatus();profileStatus.textContent='Datele de facturare au fost salvate.';
   }catch(e){profileStatus.textContent=e.message;}
   finally{button.disabled=false;}
 });

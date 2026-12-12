@@ -169,7 +169,7 @@ async function fiscalPdf(doc,order,attachment=false) {
   const pdf=await PDFLib.PDFDocument.create();
   const add=draw=>addFiscalPdfPage(pdf,draw);
   const theme=documentTheme;
-  const status=doc.status==='void'?'ANULAT':doc.status==='draft'?'CIORNĂ':'';
+  const status=[doc.status==='void'?'ANULAT':doc.status==='draft'?'CIORNĂ':'',value.testInvoice?'SIMULARE':''].filter(Boolean).join(' · ');
   try {
     if(doc.kind==='receipt'){
       const d=fiscalCanvas();

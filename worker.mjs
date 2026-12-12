@@ -330,7 +330,7 @@ const fiscalKinds = ['invoice','receipt'];
 const fiscalDate = /^\d{4}-\d{2}-\d{2}$/;
 const fiscalSeries = /^[A-Z0-9][A-Z0-9-]{0,15}$/;
 const fiscalImage = /^[a-f0-9]{64}$/;
-const defaultFiscalProfile = {country:'RO',invoiceSeries:'AVT',invoiceNext:1,receiptSeries:'CHI',receiptNext:1};
+const defaultFiscalProfile = {country:'RO',invoiceSeries:'AVT',invoiceNext:1,invoiceTestMode:false,receiptSeries:'CHI',receiptNext:1};
 const fiscalProfileFields = {
   name:150,cif:20,registration:40,address:180,city:80,county:60,postcode:12,
   country:2,iban:40,bank:80,email:150,phone:30,logo:64,stamp:64,signature:64,cashier:100
@@ -470,6 +470,9 @@ async function fiscalDocuments(request,env) {
     if (!data) return error('Datele firmei sunt invalide.',400);
     const profile=fiscalFields(data,fiscalProfileFields);
     profile.country=profile.country.toUpperCase();
+    const previous=await getFiscalProfile(env);
+    profile.invoiceTestMode=data.invoiceTestMode===true;
+    profile.invoiceTestCleanup=Boolean(previous.invoiceTestCleanup);
     for (const kind of fiscalKinds) {
       const series=shopText(data[kind+'Series'],16).toUpperCase();
       const next=data[kind+'Next'];
@@ -493,9 +496,32 @@ async function fiscalDocuments(request,env) {
         profile[field+'Style']={enabled:style.enabled,position:style.position,width:style.width};
       }
     }
-    await env.DB.prepare('INSERT INTO fiscal_profile(id,value) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value')
+    await env.DB.prepare('INSERT INTO fiscal_profile(id,value) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET value=json_set(excluded.value,\'$.invoiceTestCleanup\',COALESCE(json_extract(fiscal_profile.value,\'$.invoiceTestCleanup\'),0))')
       .bind(JSON.stringify(profile)).run();
-    return json(profile);
+    return json(await getFiscalProfile(env));
+  }
+  if (route==='stergere-test' && method==='DELETE') {
+    const data=await parse(request);
+    if(!SHOP_ID.test(data?.id||'') || data.confirm!=='STERGE-TEST') return error('Confirmare invalidă.',400);
+    const eligible="kind='invoice' AND id=? AND status='void' AND json_extract(value,'$.testInvoice')=1 AND EXISTS (SELECT 1 FROM fiscal_profile WHERE id=1 AND json_extract(value,'$.invoiceTestMode')=1)";
+    const [,result]=await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO fiscal_test_invoice_numbers SELECT series,number FROM fiscal_documents WHERE number IS NOT NULL AND "+eligible).bind(data.id),
+      env.DB.prepare("DELETE FROM fiscal_documents WHERE "+eligible).bind(data.id)
+    ]);
+    return result.meta.changes ? json({ok:true}) : error('Doar facturile de test anulate pot fi șterse aici, în modul de simulare.',409);
+  }
+  if (route==='curatare-test' && method==='DELETE') {
+    const data=await parse(request);
+    if(data?.confirm!=='TOATE-SUNT-DE-TEST') return error('Confirmare invalidă.',400);
+    const unprocessed="NOT EXISTS (SELECT 1 FROM fiscal_profile WHERE id=1 AND json_extract(value,'$.invoiceTestCleanup')=1)";
+    const enabled="EXISTS (SELECT 1 FROM fiscal_profile WHERE id=1 AND json_extract(value,'$.invoiceTestMode')=1)";
+    const where="kind='invoice' AND created_at<'2026-12-12 11:07:47' AND "+unprocessed+" AND "+enabled;
+    const [,result,flag]=await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO fiscal_test_invoice_numbers SELECT series,number FROM fiscal_documents WHERE series IS NOT NULL AND number IS NOT NULL AND "+where),
+      env.DB.prepare("DELETE FROM fiscal_documents WHERE "+where),
+      env.DB.prepare("UPDATE fiscal_profile SET value=json_set(value,'$.invoiceTestCleanup',json('true')) WHERE id=1 AND "+unprocessed+" AND json_extract(value,'$.invoiceTestMode')=1")
+    ]);
+    return flag.meta.changes ? json({deleted:result.meta.changes}) : error('Curățarea inițială este disponibilă o singură dată în modul de simulare.',409);
   }
   if (route) return error('Pagină indisponibilă.',404);
   if (method==='GET') {
@@ -538,10 +564,17 @@ async function fiscalDocuments(request,env) {
       }
     }
     const series=profile[row.kind+'Series'], next=profile[row.kind+'Next'];
+    const testInvoice=row.kind==='invoice' && profile.invoiceTestMode;
+    const fallback="MAX(?,COALESCE((SELECT MAX(number)+1 FROM fiscal_documents WHERE kind=d.kind AND series=?),1))";
+    const allocate=testInvoice
+      ? "COALESCE((SELECT MIN(r.number) FROM fiscal_test_invoice_numbers r WHERE r.series=? AND NOT EXISTS (SELECT 1 FROM fiscal_documents occupied WHERE occupied.kind='invoice' AND occupied.series=r.series AND occupied.number=r.number)),"+fallback+")"
+      : fallback;
+    const params=testInvoice?[series,next,series]:[next,series];
+    const modeGuard=row.kind==='invoice' ? " AND COALESCE((SELECT json_extract(value,'$.invoiceTestMode') FROM fiscal_profile WHERE id=1),0)=?" : '';
     const result=await env.DB.prepare(
-      "UPDATE fiscal_documents AS d SET status='issued',series=?,number=MAX(?,COALESCE((SELECT MAX(number)+1 FROM fiscal_documents WHERE kind=d.kind AND series=?),1)),value=? "+
-      "WHERE id=? AND status='draft' AND value=? AND NOT EXISTS (SELECT 1 FROM fiscal_documents WHERE order_id=d.order_id AND kind='invoice' AND status='issued' AND d.kind='invoice')"+guard.sql
-    ).bind(series,next,series,JSON.stringify({...value,profile}),row.id,row.value,...guard.params).run();
+      "UPDATE fiscal_documents AS d SET status='issued',series=?,number="+allocate+",value=? "+
+      "WHERE id=? AND status='draft' AND value=? AND NOT EXISTS (SELECT 1 FROM fiscal_documents WHERE order_id=d.order_id AND kind='invoice' AND status='issued' AND d.kind='invoice')"+modeGuard+guard.sql
+    ).bind(series,...params,JSON.stringify({...value,profile,testInvoice:Boolean(testInvoice)}),row.id,row.value,...(modeGuard?[Number(testInvoice)]:[]),...guard.params).run();
     return result.meta.changes ? json({ok:true}) : error('Ciorna s-a modificat, codul nu mai este disponibil sau există deja o factură emisă pentru comandă.',409);
   }
   const {kind,date}=data;
