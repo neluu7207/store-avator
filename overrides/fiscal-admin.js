@@ -449,11 +449,11 @@ profileRoot.innerHTML=`<form class="panel">
    `<div><label>Încarcă ${label.toLocaleLowerCase('ro')} (PNG)<input type="file" data-brand="${key}" accept="image/png"></label>
    <img data-brand-preview="${key}" alt="${label}" width="130" hidden><p data-brand-state="${key}"></p>
    <button class="outline" type="button" data-remove="${key}">Elimină imaginea</button>
-   ${key==='logo'?'':`<label><input name="${key}Enabled" type="checkbox" checked> Afișează pe factură și nota de comandă</label>
+   ${key==='logo'?'':`<label><input name="${key}Enabled" type="checkbox" checked> Afișează pe factură, chitanță și nota de comandă</label>
    <label>Lățime (puncte)<input name="${key}Width" type="number" min="40" max="150" value="140" required></label>
-   <label>Poziție<select name="${key}Position"><option value="left">Stânga</option><option value="center">Centru</option><option value="right">Dreapta</option></select></label>`}</div>`
+   <label ${key==='signature'?'hidden':''}>Poziție comună pe factură și notă<select name="${key}Position"><option value="left">Stânga</option><option value="center">Centru</option><option value="right">Dreapta</option></select></label>`}</div>`
  ).join('')}</div>
- <p class="muted">Fișiere PNG de maximum 2 MB. Imaginile se preiau automat la emitere.</p>
+ <p class="muted">Fișiere PNG de maximum 2 MB. Semnătura se suprapune automat peste ștampilă. Pe ambele exemplare ale chitanței apar în zona casierului.</p>
  <button class="gold" type="submit">Salvează datele de facturare</button><p role="status" id="fiscal-profile-status"></p></form>`;
 const profileForm=profileRoot.querySelector('form');
 const profileStatus=byId('fiscal-profile-status');
@@ -528,7 +528,7 @@ profileForm.addEventListener('submit',async event=>{
   data.country=data.country.trim().toUpperCase();
   data.invoiceTestMode=profileForm.elements.invoiceTestMode.checked;
   for(const field of ['signature','stamp']){
-    data[field+'Style']={enabled:profileForm.elements[field+'Enabled'].checked,width:Number(data[field+'Width']),position:data[field+'Position']};
+    data[field+'Style']={enabled:profileForm.elements[field+'Enabled'].checked,width:Number(data[field+'Width']),position:data.stampPosition};
   }
   for(const key of ['invoiceNext','receiptNext'])data[key]=Number(data[key]);
   try{

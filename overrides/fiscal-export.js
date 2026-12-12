@@ -165,9 +165,23 @@ async function fiscalPdf(doc,order,attachment=false) {
   const logo=doc.kind==='order'
     ? await createImageBitmap(await (await fetch('/assets/shop/emblema.webp')).blob())
     : await fiscalPicture(profile.logo);
-  const stamp=await fiscalPicture(profile.stamp);
-  const signed=doc.kind==='invoice'||doc.kind==='order-note';
+  const signed=['invoice','receipt','order-note','order'].includes(doc.kind);
+  const stamp=signed&&profile.stampStyle?.enabled!==false?await fiscalPicture(profile.stamp):null;
   const signature=signed&&profile.signatureStyle?.enabled!==false?await fiscalPicture(profile.signature):null;
+  function drawSeal(d,cx,cy,height){
+    const layer=(picture,style,maxHeight)=>{
+      if(!picture)return;
+      const scale=Math.min((style?.width||140)/picture.width,maxHeight/picture.height);
+      const w=picture.width*scale,h=picture.height*scale;
+      d.ctx.drawImage(picture,cx-w/2,cy-h/2,w,h);
+    };
+    d.ctx.save();
+    // Keep the stamp visible even if the signature PNG has a white background.
+    d.ctx.globalCompositeOperation='multiply';
+    layer(stamp,profile.stampStyle,height);
+    layer(signature,profile.signatureStyle,stamp?height*.72:height);
+    d.ctx.restore();
+  }
   const pdf=await PDFLib.PDFDocument.create();
   const add=draw=>addFiscalPdfPage(pdf,draw);
   const theme=documentTheme;
@@ -199,7 +213,7 @@ async function fiscalPdf(doc,order,attachment=false) {
         if(value.words)d.block('În litere: '+value.words,inner,top+310,314,8,3);
         d.fill(378,top+293,194,1,theme.line);
         d.text('Casier: '+(profile.cashier||'________________'),390,top+352,8,false,170,theme.muted);
-        d.image(stamp,397,top+300,158,47);
+        drawSeal(d,475,top+324,54);
       }
       d.ctx.strokeStyle=theme.gold;d.ctx.setLineDash([6,4]);d.ctx.beginPath();
       d.ctx.moveTo(34,432);d.ctx.lineTo(586,432);d.ctx.stroke();
@@ -262,25 +276,17 @@ async function fiscalPdf(doc,order,attachment=false) {
             d.text('TVA',381,totalsTop+25,9,false,80,theme.muted);
             d.text(fiscalMoney(fiscalSum(lines,'vat')),462,totalsTop+25,9,true,111);
           }
-          if(signed){
-            const signatureTop=Math.min(740,Math.max(totalsTop+41,notes?y+103:0));
-            const positions={left:37,center:207,right:420};
-            const entries=[
-              {picture:signature,style:profile.signatureStyle,label:'Semnătură',fallback:'left'},
-              {picture:profile.stampStyle?.enabled===false?null:stamp,style:profile.stampStyle,label:profile.stampStyle?'Ștampilă':'Semnătură și ștampilă',fallback:signature?'center':'left'}
-            ];
-            const used=new Set();
-            for(const {picture,style,label,fallback} of entries){
-              if(!picture)continue;
-              const position=style?.position||fallback;
-              const x=positions[position]||positions.left;
-              const fieldTop=position==='right'?Math.max(signatureTop,totalsTop+92):signatureTop;
-              const top=fieldTop+(used.has(position)?48:0);
-              const width=style?.width||148;
-              d.image(picture,x,top,width,35);
-              d.text(label,x,top+36,8,false,width,theme.muted);
-              used.add(position);
-            }
+          if(signature||stamp){
+            const position=(stamp?profile.stampStyle:profile.signatureStyle)?.position||'left';
+            const cx={left:112,center:310,right:508}[position]||112;
+            const top=Math.max(y+(notes?102:24),position==='left'?0:totalsTop+95);
+            const height=Math.min(88,810-top);
+            drawSeal(d,cx,top+height/2,height);
+            const label=signature&&stamp?'Semnătură și ștampilă':signature?'Semnătură':'Ștampilă';
+            d.ctx.save();
+            d.ctx.textAlign='center';
+            d.text(label,cx,top+height+3,8,false,150,theme.muted);
+            d.ctx.restore();
           }
           d.fill(380,totalsTop+40,194,1,theme.accent);
           d.text('TOTAL',381,totalsTop+52,8,true,54,theme.gold);
@@ -313,7 +319,7 @@ function orderDocumentLines(order,includeDiscount=true) {
 function orderNoteDocument(order){
   const contact=order.data.contact;
   return {kind:'order',reference:order.noteReference||order.reference,date:(order.note_issued_at||order.created_at).slice(0,10),value:{
-    profile:{...order.profile,stamp:''},buyer:{name:contact.name,address:contact.address,city:contact.city,county:contact.county,postcode:contact.postcode,country:'RO'},
+    profile:{...order.profile},buyer:{name:contact.name,address:contact.address,city:contact.city,county:contact.county,postcode:contact.postcode,country:'RO'},
     amount:order.total,lines:orderDocumentLines(order),
     notes:['Comandă '+order.reference,order.data.demo?'Comandă de simulare':'',contact.email,contact.phone,contact.notes].filter(Boolean).join(' · ')
   }};
