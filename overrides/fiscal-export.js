@@ -212,8 +212,12 @@ async function fiscalPdf(doc,order,attachment=false) {
         d.text(fiscalMoney(value.amount),390,top+248,19,true,170,theme.ink,theme.display);
         if(value.words)d.block('În litere: '+value.words,inner,top+310,314,8,3);
         d.fill(378,top+293,194,1,theme.line);
-        d.text('Casier: '+(profile.cashier||'________________'),390,top+352,8,false,170,theme.muted);
-        drawSeal(d,475,top+324,54);
+        const cashierX=475, cashierY=top+354;
+        drawSeal(d,cashierX,cashierY-30,54);
+        d.ctx.save();
+        d.ctx.textAlign='center';
+        d.text('Casier: '+(profile.cashier||'________________'),cashierX,cashierY,8,false,170,theme.muted);
+        d.ctx.restore();
       }
       d.ctx.strokeStyle=theme.gold;d.ctx.setLineDash([6,4]);d.ctx.beginPath();
       d.ctx.moveTo(34,432);d.ctx.lineTo(586,432);d.ctx.stroke();
@@ -277,10 +281,8 @@ async function fiscalPdf(doc,order,attachment=false) {
             d.text(fiscalMoney(fiscalSum(lines,'vat')),462,totalsTop+25,9,true,111);
           }
           if(signature||stamp){
-            const position=(stamp?profile.stampStyle:profile.signatureStyle)?.position||'left';
-            const cx={left:112,center:310,right:508}[position]||112;
-            const top=Math.max(y+(notes?102:24),position==='left'?0:totalsTop+95);
-            const height=Math.min(88,810-top);
+            // Fixed left margin and clearance above the page footer.
+            const cx=109,top=722,height=88;
             drawSeal(d,cx,top+height/2,height);
             const label=signature&&stamp?'Semnătură și ștampilă':signature?'Semnătură':'Ștampilă';
             d.ctx.save();
