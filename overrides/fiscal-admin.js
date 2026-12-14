@@ -736,6 +736,7 @@ function noteHistoryCard(row){
   if(!row.issued_at)actions.append(action('Editează și previzualizează',doc=>{location.hash='note-comanda';openOrderNote(doc);}));
   else if(row.legacy!==2)actions.append(
     action('Descarcă PDF',doc=>fiscalPdf(notePdfInput(doc))),
+    action('Printare prin mini imprimantă',doc=>miniNote.open(doc)),
     action('Preia în factură',doc=>transferOrderNote(doc,'invoice')),
     action('Preia în chitanță',doc=>transferOrderNote(doc,'receipt')));
   if(row.issued_at&&row.number)actions.append(fiscalButton('Șterge definitiv',async event=>{
@@ -838,6 +839,7 @@ noteGet('issue').onclick=async event=>{
     notePreview.close();noteForm.hidden=true;noteEdit=null;noteOffset=0;
     loadNoteNumber().catch(error=>{noteGet('number-status').textContent=error.message;});
     noteGet('issued').textContent='Notă emisă: '+notePdfInput(row).reference+'.';
+    miniNote.issued(row);
   }catch(error){noteGet('preview-status').textContent=error.message;}
   finally{button.disabled=false;}
 };
@@ -851,3 +853,205 @@ document.addEventListener('avator:admin-logout',()=>{
   noteRange.reset();noteNumberForm.reset();noteGet('history').replaceChildren();
   if(notePreview.open)notePreview.close();
 });
+
+// iPrint 51 78, 384 dots. Keep Bluetooth access in the authenticated admin page.
+const miniNote=(()=>{
+  const dialog=el('dialog'),preview=el('div'),panels=[],wait=ms=>new Promise(r=>setTimeout(r,ms));
+  dialog.style.cssText='max-width:95vw;width:430px;max-height:90vh;border:none;border-radius:16px;padding:16px;overflow:auto';
+  const actions=el('div');actions.className='actions';
+  dialog.append(actions,preview);document.body.append(dialog);
+  let device,writer,busy=false,connecting=false,paused=false,paper=false,version=0,canvas,ref;
+  const say=text=>panels.forEach(p=>p.status.textContent=text);
+  function refresh(){
+    for(const p of panels){
+      p.connect.textContent=writer?'Deconectează '+(device.name||'imprimanta'):'Conectare la mini imprimantă';
+      p.connect.disabled=busy||connecting;
+      p.test.disabled=!writer||busy;
+    }
+    send.disabled=!canvas||!writer||busy;
+    save.disabled=!canvas||busy;
+  }
+  function disconnect(){
+    const old=device;device=writer=null;paused=paper=false;
+    old?.gatt?.disconnect();refresh();say('Imprimantă deconectată.');
+  }
+  function notify(e){
+    const v=e.target.value;
+    if(v.byteLength<9||v.getUint8(0)!==81||v.getUint8(1)!==120)return;
+    const op=v.getUint8(2),flag=v.getUint8(6);
+    if(op===0xae)paused=flag===16;
+    if(op===0xa3)paper=!!(flag&4);
+  }
+  async function connect(){
+    if(writer)return disconnect();
+    if(!navigator.bluetooth?.requestDevice)return say('Bluetooth indisponibil. Încearcă Chrome pe Android sau Chrome / Edge pe PC. Poți salva bonul pentru iPrint.');
+    const generation=version;
+    connecting=true;refresh();
+    const ids=[0xae30,0xae00,0xff00,0xab00];
+    try{
+      const picked=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:ids});
+      if(workspace.hidden||generation!==version)return;
+      device=picked;
+      picked.addEventListener('gattserverdisconnected',()=>{if(device===picked)disconnect();},{once:true});
+      say('Se conectează…');
+      const server=await picked.gatt.connect();
+      const chars=[];
+      for(const service of await server.getPrimaryServices()){
+        if(ids.some(id=>BluetoothUUID.getService(id)===service.uuid))chars.push(...await service.getCharacteristics());
+      }
+      const target=[0xae01,0xae3b,0xae10,0xff02,0xff01,0xab01].map(id=>chars.find(c=>c.uuid===BluetoothUUID.getCharacteristic(id)&&(c.properties.writeWithoutResponse||c.properties.write))).find(Boolean);
+      if(!target)throw Error('Nu am găsit conexiunea iPrint compatibilă. Salvează bonul PNG și deschide-l în iPrint.');
+      for(const c of chars.filter(c=>c.properties.notify||c.properties.indicate)){
+        c.addEventListener('characteristicvaluechanged',notify);
+        await c.startNotifications();
+      }
+      if(workspace.hidden||device!==picked){picked.gatt.disconnect();return;}
+      writer=target;say('Conectat la '+(device.name||'mini imprimantă')+'. Tipărește întâi o probă.');
+    }catch(e){disconnect();say(e.name==='NotFoundError'?'Selectare anulată.':e.name==='Error'?e.message:'Conectare nereușită. Închide iPrint și reconectează imprimanta.');}
+    finally{connecting=false;refresh();}
+  }
+  function packet(op,data){
+    let crc=0;
+    for(const b of data){
+      crc^=b;
+      for(let j=0;j<8;j++)crc=((crc<<1)^((crc&128)?7:0))&255;
+    }
+    return Uint8Array.of(81,120,op,0,data.length,0,...data,crc,255);
+  }
+  function rowBits(data,reverse){
+    const bytes=new Uint8Array(48);
+    for(let i=0;i<384;i++)if(data[i*4]<128)bytes[i>>3]|=reverse?1<<(i%8):128>>(i%8);
+    return bytes;
+  }
+  async function print(image){
+    if(!writer||busy||!image)return;
+    const port=writer,reverse=/^(GB|MX|YT)/i.test(device.name||'');
+    busy=true;refresh();say('Se trimite…');
+    const write=async(op,data)=>{
+      const bytes=packet(op,data);
+      for(let i=0;i<bytes.length;i+=20){
+        const start=Date.now();
+        while(paused&&Date.now()-start<10000)await wait(100);
+        if(writer!==port||paused||paper)throw Error('Verifică hârtia și conexiunea.');
+        const part=bytes.slice(i,i+20);
+        if(port.properties.writeWithoutResponse)await port.writeValueWithoutResponse(part);
+        else await port.writeValueWithResponse(part);
+        await wait(8);
+      }
+    };
+    try{
+      paper=false;await write(163,[0]);await wait(250);await write(164,[51]);await write(175,[112,68]);await write(190,[0]);await write(189,[35]);
+      const ctx=image.getContext('2d');
+      for(let y=0;y<image.height;y++){
+        await write(162,rowBits(ctx.getImageData(0,y,384,1).data,reverse));
+        if(y%72===71){say('Trimis '+Math.floor(100*(y+1)/image.height)+'%');await wait(550);}
+      }
+      await write(161,[96,0]);await write(161,[64,0]);say('Date trimise. Verifică bonul la imprimantă.');
+    }catch(e){say('Tipărire întreruptă. Verifică hârtia și reconectează imprimanta înainte de a reîncerca.');}
+    finally{busy=false;refresh();}
+  }
+  function panel(root){
+    const box=el('section'),buttons=el('div'),status=el('p','iPrint · rolă 58 mm · 384 puncte');
+    box.className='panel';buttons.className='actions';status.setAttribute('role','status');
+    const connectBtn=fiscalButton('Conectare la mini imprimantă',connect);
+    const test=fiscalButton('Bon de probă',async()=>print(await draw(null)));
+    buttons.append(connectBtn,test);box.append(buttons,status);root.prepend(box);
+    panels.push({connect:connectBtn,test,status});
+  }
+  async function draw(doc){
+    const c=document.createElement('canvas'),d=c.getContext('2d',{willReadFrequently:true});
+    c.width=384;
+    let y=10;
+    const ops=[];
+    function line(value,size=21,bold=false,center=false){
+      if(value==null||value==='')return;
+      const font=(bold?'bold ':'')+size+'px Arial';
+      d.font=font;
+      let part='';
+      const emit=()=>{
+        const t=part.trim(),top=y;part='';
+        if(!t)return;
+        ops.push(()=>{d.font=font;d.textAlign=center?'center':'left';d.fillText(t,center?192:10,top,364);});
+        y+=size+6;
+      };
+      for(const word of String(value).split(/\s+/)){
+        if(d.measureText(part+word).width>364)emit();
+        for(const ch of word){if(d.measureText(part+ch).width>364)emit();part+=ch;}
+        part+=' ';
+      }
+      emit();
+    }
+    function rule(){const top=y+6;ops.push(()=>d.fillRect(10,top,364,2));y+=16;}
+    const v=doc?.value,p={...v?.profile};
+    if(doc&&(!p.stamp||!p.signature||!p.logo)){
+      const current=await fiscalData('/profil');
+      for(const field of ['stamp','signature','logo'])if(!p[field]&&current[field+'Style']?.enabled!==false)p[field]=current[field];
+    }
+    const pictures=[];
+    function picture(img,cy,w,h){
+      const k=Math.min(w/img.width,h/img.height);
+      pictures.push(img);ops.push(()=>d.drawImage(img,192-img.width*k/2,cy-img.height*k/2,img.width*k,img.height*k));
+    }
+    if(!doc){
+      line('AVATOR',32,true,true);rule();line('Probă • ă â î ș ț • 12345',23,true,true);
+    }else{
+      const logo=p.logo?await fiscalPicture(p.logo):await createImageBitmap(await(await fetch('/assets/shop/emblema.webp')).blob());
+      picture(logo,y+60,250,120);y+=130;
+      line('NOTĂ DE COMANDĂ',29,true,true);line(doc.reference+' · '+documentDate(doc.date),23,true,true);
+      for(const [title,party] of [['FURNIZOR',p],['CLIENT',v.buyer]]){
+        rule();line(title,19,true);line(party.name,25,true);
+        for(const [field,label] of Object.entries({cif:'CIF',registration:'Reg. com.',iban:'IBAN',bank:'Banca',email:'E-mail',phone:'Tel.'}))
+          if(party[field])line(label+' '+party[field]);
+        line(partyAddress(party));
+      }
+      const lines=fiscalLines(v.lines);
+      lines.forEach((l,i)=>{
+        rule();line((i+1)+'. '+l.title,22,true);
+        line(l.quantity+' '+l.unit+' × '+(l.unknown?'De confirmat':fiscalMoney(l.price)));
+        if(!l.unknown)line('TVA '+l.rate+'% '+fiscalMoney(l.vat)+' · '+fiscalMoney(l.gross),20);
+      });
+      rule();
+      if(v.discount)line('Reducere '+v.discount.code+' · '+fiscalMoney(v.discount.amount));
+      line('Bază '+fiscalMoney(fiscalSum(lines,'net')));line('TVA '+fiscalMoney(fiscalSum(lines,'vat')));
+      line('TOTAL '+(v.amount==null?'De confirmat':fiscalMoney(v.amount)),30,true);
+      if(v.notes){rule();line('MENȚIUNI',19,true);line(v.notes);}
+      rule();line('Emisă de administrator',21,false,true);line('Buligă Nelu-Remus',25,true,true);
+      const stamp=p.stampStyle?.enabled!==false&&await fiscalPicture(p.stamp);
+      const sign=p.signatureStyle?.enabled!==false&&await fiscalPicture(p.signature);
+      if(stamp||sign){
+        if(stamp)picture(stamp,y+102,205,195);
+        if(sign)picture(sign,y+102,300,145);
+        y+=210;
+      }
+    }
+    if(y>16000)throw Error('Nota este prea lungă pentru bon. Folosește PDF-ul.');
+    c.height=y+20;d.fillStyle='white';d.fillRect(0,0,384,c.height);d.fillStyle='black';d.textBaseline='top';d.globalCompositeOperation='multiply';
+    ops.forEach(fn=>fn());pictures.forEach(img=>img.close());
+    const pixels=d.getImageData(0,0,384,c.height),a=pixels.data;
+    for(let i=0;i<a.length;i+=4)a[i]=a[i+1]=a[i+2]=a[i]*.3+a[i+1]*.59+a[i+2]*.11<180?0:255;
+    d.putImageData(pixels,0,0);c.style.cssText='width:100%;height:auto;max-width:384px';return c;
+  }
+  const send=fiscalButton('Tipărește bonul',()=>print(canvas),'gold');
+  const save=fiscalButton('Salvează PNG pentru iPrint',()=>canvas.toBlob(blob=>fiscalDownload(blob,'image/png',ref+'.png')));
+  actions.append(send,save,fiscalButton('Închide',()=>dialog.close()));
+  panel(orderNotesRoot);panel(historyPage);panel(dialog);refresh();
+  const label='Printare prin mini imprimantă';
+  async function open(row){
+    if(workspace.hidden||busy||!row.legacy&&!row.issued_at)return;
+    const id=++version;
+    dialog.showModal();preview.textContent='Se pregătește bonul…';canvas=null;refresh();
+    try{
+      const doc=notePdfInput(row);
+      const image=await draw(doc);
+      if(id!==version||!dialog.open||workspace.hidden)return;
+      ref=doc.reference;canvas=image;preview.replaceChildren(image);refresh();
+    }catch(e){preview.textContent='Bon indisponibil. '+e.message;}
+  }
+  dialog.onclose=()=>{version++;canvas=null;preview.replaceChildren();};
+  document.addEventListener('avator:admin-logout',()=>{version++;dialog.close();disconnect();noteGet('issued').replaceChildren();});
+  return {open,issued(row){
+    noteGet('issued').append(' ',fiscalButton(label,async()=>{
+      try{await open(await fiscalData('/note/'+row.id));}catch(e){noteGet('issued').textContent=e.message;}
+    }));
+  }};
+})();
