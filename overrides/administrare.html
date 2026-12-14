@@ -13,7 +13,15 @@
 <input id="admin-username" name="username" required autocomplete="username">
 <label for="access-key">Parolă</label>
 <input id="access-key" name="password" type="password" required autocomplete="current-password">
-<button class="gold" type="submit">Intră în administrare</button></form>
+<button class="gold" type="submit">Intră în administrare</button>
+<button type="button" class="outline" id="qr-enter">Conectare cu cod QR</button>
+<details><summary>Configurare acces QR</summary>
+<p>Pe un dispozitiv personal, completează utilizatorul și parola, apoi scanează codul tău. Acest browser va recunoaște codul timp de 90 de zile.</p>
+<button type="button" class="outline" id="qr-pair">Activează QR pe acest dispozitiv</button>
+<button type="button" class="outline" id="qr-forget">Dezactivează accesul QR</button></details></form>
+<dialog id="qr-scan" aria-label="Scanare cod QR" style="border:0;border-radius:16px;width:min(90vw,420px)">
+<form method="dialog"><button class="outline">Închide</button></form>
+<p id="qr-message" role="status"></p><video id="qr-video" playsinline muted style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px"></video></dialog>
 
  <p id="login-status" role="status"></p>
 </div>
@@ -313,7 +321,8 @@
   <section data-admin-page="firma" hidden><div id="fiscal-profile"></div></section>
  </main>
 </div>
-<script src="/admin-requests.js?v=istoric-card-email" defer></script>
+<script src="/qr-reader.js?v=1" defer></script>
+<script src="/admin-requests.js?v=qr-access" defer></script>
 <script src="/admin-order-workflow.js?v=panou-avator" defer></script>
 <script src="/vendor/pdf-lib.min.js" defer></script>
 <script src="/fiscal-export.js?v=pozitii-fixe" defer></script>

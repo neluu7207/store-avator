@@ -671,3 +671,71 @@ async function loadAdminMetrics(){
     }));
   }catch(error){target.textContent=error.message;}
 }
+;(()=>{
+  const dialog=byId('qr-scan'),video=byId('qr-video'),msg=byId('qr-message');
+  let stream,version=0;
+  const stop=()=>{
+    version++;
+    stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;
+  };
+  dialog.onclose=stop;
+  window.addEventListener('pagehide',stop);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&dialog.open)dialog.close();});
+  const send=async(action,digest,password='')=>{
+    const response=await fetch('/api/admin/qr',{method:'POST',headers:{'content-type':'application/json','x-avator-admin-key':password},body:JSON.stringify({action,digest})});
+    const result=await response.json();
+    if(!response.ok)throw Error(result.error);
+    return result;
+  };
+  function read(source){
+    const w=source.videoWidth,h=source.videoHeight;
+    if(!w||!h)return;
+    const c=document.createElement('canvas'),ctx=c.getContext('2d',{willReadFrequently:true});
+    c.width=c.height=640;
+    for(const ratio of [1,.82,.65]){
+      const size=Math.min(w,h)*ratio;
+      ctx.fillStyle='white';ctx.fillRect(0,0,640,640);
+      ctx.drawImage(source,(w-size)/2,(h-size)/2,size,size,48,48,544,544);
+      const code=jsQR(ctx.getImageData(0,0,640,640).data,640,640,{inversionAttempts:'dontInvert'});
+      if(code?.data)return code.data;
+    }
+  }
+  async function start(pair){
+    const password=pair?byId('access-key').value.trim():'';
+    if(pair&&(!login.reportValidity()||byId('admin-username').value.trim()!=='admin')){
+      loginStatus.textContent='Completează utilizatorul și parola pentru activare.';return;
+    }
+    const current=++version;
+    dialog.showModal();msg.textContent='Permite accesul la cameră.';
+    try{
+      const camera=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+      if(current!==version||!dialog.open){camera.getTracks().forEach(t=>t.stop());return;}
+      video.srcObject=stream=camera;await video.play();
+      msg.textContent='Centrează codul QR și apropie-l încet de cameră.';
+      const deadline=Date.now()+60000;
+      let code;
+      while(current===version&&dialog.open){
+        code=read(video);if(code)break;
+        if(Date.now()>deadline)throw Error('Scanarea a expirat. Închide și încearcă din nou.');
+        await new Promise(resolve=>setTimeout(resolve,200));
+      }
+      if(!code||current!==version||!dialog.open)return;
+      stream.getTracks().forEach(t=>t.stop());video.srcObject=null;
+      msg.textContent='Se verifică accesul…';
+      const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code))),b=>b.toString(16).padStart(2,'0')).join('');
+      const result=await send(pair?'pair':'login',digest,password);
+      if(current!==version||!dialog.open)return;
+      dialog.close();key=pair?password:result.token;offset=0;
+      if(await load())login.reset();
+    }catch(e){
+      if(current!==version)return;
+      stop();msg.textContent=video.srcObject||e.name!=='Error'?'Camera nu este disponibilă. Verifică permisiunile sau folosește parola.':e.message;
+    }
+  }
+  byId('qr-enter').onclick=()=>start(false);
+  byId('qr-pair').onclick=()=>start(true);
+  byId('qr-forget').onclick=async()=>{
+    try{await send('forget');loginStatus.textContent='Accesul QR a fost dezactivat pe acest browser.';}
+    catch(e){loginStatus.textContent=e.message;}
+  };
+})();
