@@ -1505,6 +1505,39 @@ async function partnerEndpoint(request,env){
       const {results}=await env.DB.prepare('SELECT * FROM partner_contracts WHERE code=? ORDER BY issued_at DESC,id DESC').bind(code).all();
       return json({rows:results.map(contractRow)});
     }
+    if(method==='PUT'){
+      const data=await parse(request,40000);
+      if(!SHOP_ID.test(data?.id||'')||row.archived_at)return error('Contract indisponibil.',409);
+      const old=await env.DB.prepare('SELECT * FROM partner_contracts WHERE id=? AND code=?').bind(data.id,code).first();
+      if(!old||['ending','terminated','cancelled'].includes(old.state))return error('Contract închis sau în curs de încetare.',409);
+      const prior=JSON.parse(old.value);
+      if((prior.revision||0)!==data.revision)return error('Reîncarcă versiunea curentă.',409);
+      const pfa={...await partnerSettings(env),...fiscalFields(data.pfa,partnerFirmFields)};
+      const partner={code,...fiscalFields(data.partner,{...partnerFields,name:120}),rate:data.partner?.rate};
+      const series=shopText(data.series,16).toUpperCase(),number=data.manual;
+      if(!fiscalSeries.test(series)||!Number.isInteger(number)||number<1||number>99999999||
+        !partner.name||!Number.isInteger(partner.rate)||partner.rate<1||partner.rate>100)return error('Verifică seria, numărul, numele și procentul.',400);
+      const value=partnerContractTerms(data,pfa,partner);
+      if(!value)return error('Verifică părțile, datele și termenul de plată.',400);
+      if(value.signature&&(value.signature===prior.signature||!await partnerAssetExists(env,value.signature)))return error('Este necesară o semnătură nouă sau lasă câmpul liber.',400);
+      if(data.previous){
+        if(data.previous===data.id||!await env.DB.prepare('SELECT id FROM partner_contracts WHERE id=? AND code=?').bind(data.previous,code).first())return error('Contract asociat invalid.',400);
+        value.previous=data.previous;
+      }
+      value.revision=data.revision+1;
+      value.version=prior.version||2;
+      if(data.articles){
+        if(!Array.isArray(data.articles)||data.articles.length>8||data.articles.some(a=>!Array.isArray(a)||a.length!==2||a.some(t=>typeof t!=='string'||!t.trim()||t.length>4000)))return error('Articole invalide.',400);
+        value.articles=data.articles;
+      }
+      const [result]=await env.DB.batch([
+        env.DB.prepare('UPDATE OR IGNORE partner_contracts SET series=?,number=?,value=? WHERE id=? AND code=? AND state=? AND value=?')
+          .bind(series,number,JSON.stringify(value),data.id,code,old.state,old.value),
+        env.DB.prepare("INSERT INTO partner_history(id,code,subject,action,created_at) SELECT ?,?,?,'edited',? WHERE changes()>0")
+          .bind(crypto.randomUUID(),code,data.id,new Date().toISOString())
+      ]);
+      return result.meta.changes?json({series,number}):error('Număr deja folosit sau contract modificat. Reîncarcă lista.',409);
+    }
     if(method==='PATCH'){
       const data=await parse(request), state=data?.state;
       if(!SHOP_ID.test(data?.id||'')||!['pending','active','suspended','cancelled'].includes(state))return error('Stare contractuală invalidă.',400);

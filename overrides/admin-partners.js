@@ -288,7 +288,7 @@ partnerClausePreview.addEventListener('toggle',async ()=>{
     const pfa=await getPartnerProfile();
     if(sequence!==clauseVersion||!partnerClausePreview.open)return;
     const fields=Object.fromEntries(new FormData(partnerContractForm));
-    const clauses=partnerClauses({...fields,pfa,partner:{...selectedPartner,...selectedPartner.details}});
+    const clauses=partnerClauses(editingPC?editValues(fields):{...fields,pfa,partner:{...selectedPartner,...selectedPartner.details}});
     partnerClauseText.replaceChildren(...clauses.map(([title,text])=>{
       const section=el('section');section.append(el('h3',title),el('p',text));return section;
     }));
@@ -299,7 +299,58 @@ partnerContractForm.addEventListener('input',event=>{
   if(hasSignature)clearPartnerSignature();
   if(partnerClausePreview.open)partnerClausePreview.open=false;
 });
+let editingPC=null;
+const pcEditor=el('fieldset'),pcSubmit=partnerContractForm.querySelector('button[type=submit]');
+pcEditor.hidden=true;pcEditor.disabled=true;
+pcEditor.innerHTML='<legend>Editare contract</legend><p>Modificările se aplică acestui contract. Codul rămâne legat de același promotor. Comisionul din magazin se schimbă separat în profil. Semnătura anterioară nu se transferă.</p>';
+const editFields=[['name','Nume / denumire','maxlength="120" required'],...partnerInputFields];
+pcEditor.insertAdjacentHTML('beforeend',fiscalInput('editSeries','Serie','required maxlength="16"')+
+  ['pfa','partner'].map(group=>'<h3>'+(group==='pfa'?'Beneficiar':'Promotor')+'</h3><div class="fields">'+editFields.map(([k,label,attr])=>fiscalInput(group+'_'+k,label,attr)).join('')+'</div>').join('')+
+  fiscalInput('editRate','Comision contractual (%)','type="number" min="1" max="100" required'));
+const articleBox=el('div'),formFields=partnerContractForm.elements;
+function editValues(fields){
+  for(const name of ['pfa','partner'])fields[name]=Object.fromEntries(editFields.map(([k])=>[k,formFields[name+'_'+k].value.trim()]));
+  fields.partner.rate=Number(formFields.editRate.value);fields.partner.code=editingPC.code||editingPC.value.partner.code;
+  fields.series=formFields.editSeries.value;fields.revision=editingPC.value.revision||0;
+  fields.version=editingPC.value.version||2;
+  if(articleBox.children.length)fields.articles=[...articleBox.children].map(box=>[box.querySelector('input').value,box.querySelector('textarea').value]);
+  return fields;
+}
+function editArticles(rows){
+  articleBox.replaceChildren();
+  for(const [title,body] of rows){
+    const div=el('div'),a=el('label','Titlu articol'),b=el('label','Conținut'),input=el('input'),area=el('textarea');
+    input.value=title;area.value=body;area.rows=6;input.required=area.required=true;area.maxLength=4000;
+    a.append(input);b.append(area);div.append(a,b);articleBox.append(div);
+  }
+  clearPartnerSignature();partnerClausePreview.open=false;
+}
+pcEditor.append(fiscalButton('Personalizează articolele',()=>{
+  if(articleBox.children.length&&!confirm('Înlocuiești textele personalizate cu cele generate din datele formularului?'))return;
+  const data=editValues(Object.fromEntries(new FormData(partnerContractForm)));
+  delete data.articles;editArticles(partnerClauses(data));
+}),el('p','După personalizare, articolele rămân fixe. Dacă modifici alte câmpuri, regenerează sau actualizează și textul.'),articleBox,
+ fiscalButton('Revino la articole automate',()=>editArticles([])),fiscalButton('Renunță la editare',()=>resetPartnerContract()));
+partnerContractForm.querySelector('h2').after(pcEditor);
+function beginEditPC(doc){
+  resetPartnerContract();
+  editingPC=doc;
+  pcEditor.disabled=pcEditor.hidden=false;
+  partnerContractForm.parentElement.open=true;
+  const v=doc.value;
+  for(const name of ['date','start','duration','end','previous','paymentDays','channels','obligations'])formFields[name].value=v[name]??(name==='duration'?'custom':'');
+  formFields.manual.value=doc.number;formFields.manual.required=true;formFields.editSeries.value=doc.series;
+  formFields.stamp.checked=!!v.stamp;formFields.editRate.value=v.partner.rate;
+  for(const group of ['pfa','partner'])for(const [k] of editFields)formFields[group+'_'+k].value=v[group][k]||'';
+  editArticles(v.articles||[]);updateContractExpiry();
+  pcSubmit.textContent='Salvează modificările';
+  partnerContractForm.querySelector('h2').textContent='Editează '+partnerReference(doc);
+  partnerContractForm.scrollIntoView({block:'start'});
+}
 function resetPartnerContract(){
+  editingPC=null;pcEditor.disabled=pcEditor.hidden=true;articleBox.replaceChildren();
+  formFields.manual.required=false;pcSubmit.textContent='Înregistrează și alocă numărul';
+  partnerContractForm.querySelector('h2').textContent='Contract de promovare';
   partnerContractForm.reset();
   partnerClausePreview.open=false;partnerClauseText.replaceChildren();clauseVersion++;
   contractId=undefined;
@@ -361,7 +412,7 @@ async function currentContract(){
   if(!selectedPartner)throw Error('Alege un promotor înregistrat.');
   if(!partnerContractForm.reportValidity())return;
   const pfa=await getPartnerProfile();
-  if(!pfa.name||!pfa.cif||!pfa.address||!selectedPartner.details.address)throw Error('Completează denumirea, CIF-ul și adresa PFA, plus adresa promotorului.');
+  if(!editingPC&&(!pfa.name||!pfa.cif||!pfa.address||!selectedPartner.details.address))throw Error('Completează denumirea, CIF-ul și adresa PFA, plus adresa promotorului.');
   const fields=Object.fromEntries(new FormData(partnerContractForm));
   if(fields.end&&fields.end<fields.start)throw Error('Data încheierii trebuie să fie după data începerii.');
   fields.paymentDays=Number(fields.paymentDays);
@@ -370,6 +421,10 @@ async function currentContract(){
   if(fields.stamp&&!pfa.stamp)throw Error('Încarcă semnătura și ștampila din „Date PFA și antet”.');
   if(hasSignature&&!partnerContractForm.elements.signatureAccepted.checked)throw Error('Confirmă că promotorul dorește aplicarea desenului.');
   fields.signature=hasSignature?await partnerUpload(await new Promise(resolve=>signaturePad.toBlob(resolve,'image/png'))):'';
+  if(editingPC){
+    editValues(fields);
+    return {fields,pfa:{...pfa,...fields.pfa},partner:fields.partner};
+  }
   return {fields,pfa,partner:selectedPartner};
 }
 partnerContractForm.addEventListener('submit',async event=>{
@@ -378,6 +433,11 @@ partnerContractForm.addEventListener('submit',async event=>{
   try{
     const prepared=await currentContract();
     if(!prepared)return;
+    if(editingPC){
+      const updated=await partnerApi('/contracte/'+prepared.partner.code,'PUT',{...prepared.fields,id:editingPC.id});
+      resetPartnerContract();partnerContractStatus.textContent='Contract actualizat: '+partnerReference(updated);
+      await loadPartnerContracts();return;
+    }
     contractId??=crypto.randomUUID();
     const doc=await partnerApi('/contracte/'+prepared.partner.code,'POST',{...prepared.fields,id:contractId});
     resetPartnerContract();
@@ -394,7 +454,7 @@ for(const [id,print] of [['partner-draft-pdf',false],['partner-draft-print',true
     try{
       const data=await currentContract();
       if(!data){popup?.close();return;}
-      await exportPartnerContract({value:{...data.fields,pfa:data.pfa,partner:{...data.partner,...data.partner.details}}},popup);
+      await exportPartnerContract({series:data.fields.series,number:editingPC?data.fields.manual:null,value:{...data.fields,pfa:data.pfa,partner:{...data.partner,...data.partner.details}}},popup);
     }catch(error){popup?.close();partnerContractStatus.textContent=error.message;}
     finally{button.disabled=false;}
   });
@@ -416,6 +476,7 @@ async function loadPartnerContracts(){
       card.append(el('p',contractLabels[doc.status]+' · '+partnerDate(doc.value.start)+' – '+(doc.value.end?partnerDate(doc.value.end):'nedeterminat')));
       const actions=el('div');actions.className='actions';
       if(!['cancelled','ending','terminated'].includes(doc.status)){
+        if(!item.archived_at)actions.append(fiscalButton('Editează contractul',()=>beginEditPC(doc)));
         const controls=doc.status==='suspended'||doc.status==='pending'?[['Activează','active']]:[['Suspendă','suspended'],['În așteptare','pending']];
         for(const [label,state] of [...controls,['Anulează contractul','cancelled']])actions.append(partnerAction(label,async()=>{
           if(state==='cancelled'&&!confirm('Anulezi contractul '+partnerReference(doc)+'?'))return;
@@ -423,7 +484,7 @@ async function loadPartnerContracts(){
           catch(error){partnerContractListStatus.textContent=error.message;}
         }));
       }
-      for(const [label,print] of [['PDF · 2 exemplare',false],['Printează 2 exemplare',true]]){
+      for(const [label,print] of [['PDF · 2 exemplare + 10 carduri',false],['Printează 2 exemplare + 10 carduri',true]]){
         actions.append(fiscalButton(label,async event=>{
           const button=event.currentTarget,popup=print?window.open('','_blank'):null;
           if(print&&!popup){partnerContractListStatus.textContent='Permite fereastra de imprimare sau descarcă PDF-ul.';return;}
@@ -487,7 +548,7 @@ async function loadPartnerArchive(){
       document.getElementById('termination-'+selectedTermination)?.scrollIntoView();
       selectedTermination=undefined;
     }
-    const labels={suspend:'Promotor suspendat',reactivate:'Promotor reactivat',archive:'Promotor arhivat',suspendCode:'Cod suspendat',reactivateCode:'Cod reactivat',cancelCode:'Cod anulat',created:'Contract înregistrat'};
+    const labels={suspend:'Promotor suspendat',reactivate:'Promotor reactivat',archive:'Promotor arhivat',suspendCode:'Cod suspendat',reactivateCode:'Cod reactivat',cancelCode:'Cod anulat',edited:'Contract editat',created:'Contract înregistrat'};
     const rows=code?(await partnerApi('/istoric/'+code)).rows:[];
     if(selectedPartner?.code===code&&!workspace.hidden)log.replaceChildren(...rows.map(row=>partnerNode('p',partnerTime.format(new Date(row.created_at))+' · '+(labels[row.action]||contractLabels[row.action]||terminationLabels[row.action]||row.action))));
   }catch(error){report(error);}
