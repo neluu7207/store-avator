@@ -95,18 +95,30 @@ async function drawPartnerContract(doc) {
     d.fill(45,y,530,2,'#b3894a');
     for(const [x,role,name,img] of [[45,'BENEFICIAR','AVATOR, reprezentat prin',seal],[323,'PROMOTOR',t.partner.representative||t.partner.name,autograph]]){
       d.fill(x,y+9,252,22,'#eef3f6');
-      d.text(role,x+9,y+15,10,true,230,ink,serif);
-      d.text(name,x+8,y+37,12,true,235,ink,serif);
-      if(x===45){
-        ['BULIGĂ','Nelu-Remus','PFA'].forEach((line,i)=>d.text(line,x+8,y+52+i*15,12,true,235,ink,serif));
+      const mid=x+126;
+      d.ctx.save();
+      d.ctx.textAlign='center';
+      d.text(role,mid,y+15,11,true,230,ink,serif);
+      d.text(name,mid,y+42,13,true,235,ink,serif);
+      if(x===45)d.text('BULIGĂ Nelu-Remus PFA',mid,y+60,14,true,235,ink,serif);
+      if(img){
+        const scale=Math.min(230/img.width,58/img.height);
+        d.image(img,mid-img.width*scale/2,y+111-img.height*scale/2,230,58);
       }
-      d.image(img,x+9,y+97,230,45);
       d.fill(x,y+144,252,.7,'#83929d');
-      d.text('Semnătură '+role.toLowerCase(),x+8,y+148,9,false,230,ink,serif);
+      d.text('Semnătură '+role.toLowerCase(),mid,y+148,9,false,230,ink,serif);
+      d.ctx.restore();
     }
-    d.text('Am primit un exemplar.',331,y+167,12,true,234,ink,serif);
-    if(t.receiptAccepted===true)d.image(autograph,332,y+182,225,39);
-    d.fill(323,y+223,252,.7,'#83929d');d.text('Semnătura promotorului pentru primire',331,y+228,9,false,235,ink,serif);
+    d.ctx.save();
+    d.ctx.textAlign='center';
+    d.text('Am primit un exemplar.',449,y+167,12,true,234,ink,serif);
+    if(autograph && t.receiptAccepted===true){
+      const scale=Math.min(230/autograph.width,48/autograph.height);
+      d.image(autograph,449-autograph.width*scale/2,y+207-autograph.height*scale/2,230,48);
+    }
+    d.fill(323,y+233,252,.7,'#83929d');
+    d.text('Semnătura promotorului pentru primire',449,y+238,9,false,235,ink,serif);
+    d.ctx.restore();
     pages.forEach((page,i)=>{
       page.fill(45,830,530,.7,gold);
       page.text('Contract de promovare',45,839,10,false,350,ink,serif);

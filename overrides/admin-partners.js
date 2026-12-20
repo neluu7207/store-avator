@@ -485,12 +485,23 @@ async function loadPartnerContracts(){
           catch(error){partnerContractListStatus.textContent=error.message;}
         }));
       }
+      const receipt=el('input');
+      if(doc.value.signature && doc.value.receiptAccepted!==true){
+        receipt.type='checkbox';
+        const label=el('label');
+        label.append(receipt, ' Eu, '+doc.value.partner.name+', confirm că am primit un exemplar și accept aplicarea semnăturii mele și la „Am primit un exemplar” pentru acest export.');
+        card.append(el('p','Lipsește confirmarea de primire. Bifa de mai jos se completează de către promotor.'),label);
+      }
       for(const [label,print] of [['PDF · 2 exemplare + 10 carduri',false],['Printează 2 exemplare + 10 carduri',true]]){
         actions.append(fiscalButton(label,async event=>{
           const button=event.currentTarget,popup=print?window.open('','_blank'):null;
           if(print&&!popup){partnerContractListStatus.textContent='Permite fereastra de imprimare sau descarcă PDF-ul.';return;}
           button.disabled=true;
-          try{await exportPartnerContract(doc,popup);}
+          try{
+            const copy=receipt.checked?{...doc,value:{...doc.value,receiptAccepted:true}}:doc;
+            receipt.checked=false;
+            await exportPartnerContract(copy,popup);
+          }
           catch(error){popup?.close();partnerContractListStatus.textContent=error.message;}
           finally{button.disabled=false;}
         }));
