@@ -1,7 +1,8 @@
 const partnerReference=doc=>doc.number?doc.series+'-'+String(doc.number).padStart(4,'0'):'CIORNĂ';
 const partnerDate=value=>value?value.split('-').reverse().join('.'):'—';
 
-const avatorBeneficiary='AVATOR, reprezentat prin Buligă Nelu-Remus PFA';
+const contractFamily='"Times New Roman", Times, "Liberation Serif", serif';
+const avatorBeneficiary='AVATOR, reprezentat prin BULIGĂ Nelu-Remus PFA';
 function blueContractInk(img){
   if(!img)return null;
   const c=document.createElement('canvas');
@@ -53,7 +54,7 @@ async function drawPartnerContract(doc) {
   const header=await fiscalPicture(profile.header||p.header);
   const stamp=t.stamp?await fiscalPicture(p.stamp):null,signature=await fiscalPicture(t.signature);
   const autograph=blueContractInk(signature),seal=blueContractInk(stamp);
-  const pages=[],serif='Georgia, "Times New Roman", serif',ink='#192d38',gold='#855b26';
+  const pages=[],serif=contractFamily,ink='#192d38',gold='#855b26';
   let d,y;
   const start=()=>{d=fiscalCanvas();pages.push(d);y=44;};
   const aligned=(text,x,top,size,align,color=ink)=>{
@@ -89,21 +90,23 @@ async function drawPartnerContract(doc) {
       });
       y+=14;
     }
-    if(y>603)start();
-    y=603;
+    if(y>573)start();
+    y=573;
     d.fill(45,y,530,2,'#b3894a');
     for(const [x,role,name,img] of [[45,'BENEFICIAR','AVATOR, reprezentat prin',seal],[323,'PROMOTOR',t.partner.representative||t.partner.name,autograph]]){
       d.fill(x,y+9,252,22,'#eef3f6');
-      d.text(role,x+9,y+15,10,true,230,ink);
+      d.text(role,x+9,y+15,10,true,230,ink,serif);
       d.text(name,x+8,y+37,12,true,235,ink,serif);
-      if(x===45)d.text('Buligă Nelu-Remus PFA',x+8,y+52,12,true,235,ink,serif);
-      d.image(img,x+9,y+67,230,45);
-      d.fill(x,y+114,252,.7,'#83929d');
-      d.text('Semnătură '+role.toLowerCase(),x+8,y+118,9,false,230,ink);
+      if(x===45){
+        ['BULIGĂ','Nelu-Remus','PFA'].forEach((line,i)=>d.text(line,x+8,y+52+i*15,12,true,235,ink,serif));
+      }
+      d.image(img,x+9,y+97,230,45);
+      d.fill(x,y+144,252,.7,'#83929d');
+      d.text('Semnătură '+role.toLowerCase(),x+8,y+148,9,false,230,ink,serif);
     }
-    d.text('Am primit un exemplar.',331,y+137,12,true,234,ink,serif);
-    if(t.receiptAccepted===true)d.image(autograph,332,y+152,225,39);
-    d.fill(323,y+193,252,.7,'#83929d');d.text('Semnătura promotorului pentru primire',331,y+198,9,false,235,ink);
+    d.text('Am primit un exemplar.',331,y+167,12,true,234,ink,serif);
+    if(t.receiptAccepted===true)d.image(autograph,332,y+182,225,39);
+    d.fill(323,y+223,252,.7,'#83929d');d.text('Semnătura promotorului pentru primire',331,y+228,9,false,235,ink,serif);
     pages.forEach((page,i)=>{
       page.fill(45,830,530,.7,gold);
       page.text('Contract de promovare',45,839,10,false,350,ink,serif);
@@ -125,11 +128,11 @@ async function exportPartnerContract(doc,printWindow){
     for(const [i,page] of pages.entries()){
       if(i===0){
         page.fill(44,page.copyTop-1,240,20,'#ffffff');
-        page.text(copy,45,page.copyTop,10,true,235,'#855b26', 'Georgia, serif');
+        page.text(copy,45,page.copyTop,10,true,235,'#855b26', contractFamily);
       }
       if(i===pages.length-1){
         page.fill(45,739,252,41,'#f8f5ed');
-        page.text(copy,53,752,10,true,235,'#855b26');
+        page.text(copy,53,752,10,true,235,'#855b26',contractFamily);
       }
       if(sheet){
         const img=sheet.createElement('img');img.src=page.canvas.toDataURL('image/jpeg',.97);sheet.body.append(img);images.push(img.decode());
@@ -150,7 +153,7 @@ function promotionalSheet(code){
   const n=qr.getModuleCount(),size=Math.floor(270/(n+8));
   ctx.save();ctx.scale(1/3,1/3);ctx.fillStyle='#000';ctx.strokeStyle='#000';
   function text(str,x,y,px,w,bold=false,center=false){
-    ctx.textAlign=center?'center':'left';ctx.font=(bold?'bold ':'')+px+'px Arial';ctx.fillText(str,x,y,w);
+    ctx.textAlign=center?'center':'left';ctx.font=(bold?'bold ':'')+px+'px '+contractFamily;ctx.fillText(str,x,y,w);
   }
   for(let i=0;i<10;i++){
     ctx.save();ctx.translate(66+i%2*864,66+Math.floor(i/2)*500);
