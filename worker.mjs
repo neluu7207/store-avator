@@ -1591,7 +1591,7 @@ function partnerContractTerms(data,pfa,partner){
   const end=duration==='custom'?shopText(data?.end,10):partnerEnd(start,duration);
   if(!valid(date)||(end&&(!valid(end)||end<start))||!Number.isInteger(paymentDays)||paymentDays<1||paymentDays>180)return null;
   return {version:2,pfa,partner,date,start,end,duration,paymentDays,channels:shopText(data.channels,350),
-    obligations:shopText(data.obligations,1400),stamp:Boolean(data.stamp&&pfa.stamp),signature:shopText(data.signature,64)};
+    obligations:shopText(data.obligations,1400),stamp:Boolean(data.stamp&&pfa.stamp),receiptAccepted:data.receiptAccepted===true&&!!data.signature,signature:shopText(data.signature,64)};
 }
 
 const terminationTitle='Cerere de încetare a contractului de promovare';

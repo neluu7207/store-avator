@@ -83,7 +83,8 @@ partnerRoot.innerHTML=`
    <canvas id="partner-signature" width="720" height="180" aria-label="Zonă pentru semnătura promotorului"></canvas>
    <div class="actions">
     <button class="outline" type="button" id="partner-clear-signature">Șterge desenul</button>
-    <label><input type="checkbox" name="signatureAccepted"> Promotorul confirmă aplicarea desenului pe acest contract</label>
+    <label><input type="checkbox" name="signatureAccepted"> Sunt de acord cu aplicarea semnăturii pe ambele exemplare ale contractului.</label>
+    <label><input type="checkbox" name="receiptAccepted"> Am primit un exemplar și sunt de acord ca semnătura mea să apară și la confirmarea primirii.</label>
    </div>
    <div class="actions">
     <button class="gold" type="submit">Înregistrează și alocă numărul</button>
@@ -259,7 +260,7 @@ const signaturePad=byId('partner-signature'), pen=signaturePad.getContext('2d');
 let drawing=false, hasSignature=false;
 function clearPartnerSignature(){
   pen.clearRect(0,0,signaturePad.width,signaturePad.height);
-  hasSignature=false;drawing=false;partnerContractForm.elements.signatureAccepted.checked=false;
+  hasSignature=false;drawing=false;partnerContractForm.elements.signatureAccepted.checked=false;partnerContractForm.elements.receiptAccepted.checked=false;
 }
 function signaturePoint(event){
   const box=signaturePad.getBoundingClientRect();
@@ -268,8 +269,8 @@ function signaturePoint(event){
 signaturePad.addEventListener('pointerdown',event=>{
   if(event.button!==0)return;
   signaturePad.setPointerCapture(event.pointerId);
-  pen.beginPath();pen.moveTo(...signaturePoint(event));pen.strokeStyle='#191919';pen.lineCap='round';pen.lineJoin='round';pen.lineWidth=3.5;
-  drawing=true;partnerContractForm.elements.signatureAccepted.checked=false;
+  pen.beginPath();pen.moveTo(...signaturePoint(event));pen.strokeStyle='#1341a8';pen.lineCap='round';pen.lineJoin='round';pen.lineWidth=3.5;
+  drawing=true;partnerContractForm.elements.signatureAccepted.checked=false;partnerContractForm.elements.receiptAccepted.checked=false;
 });
 signaturePad.addEventListener('pointermove',event=>{
   if(!drawing)return;
@@ -295,7 +296,7 @@ partnerClausePreview.addEventListener('toggle',async ()=>{
   }catch(error){if(sequence===clauseVersion)partnerClauseText.textContent=error.message;}
 });
 partnerContractForm.addEventListener('input',event=>{
-  if(event.target.name==='signatureAccepted')return;
+  if(['signatureAccepted','receiptAccepted'].includes(event.target.name))return;
   if(hasSignature)clearPartnerSignature();
   if(partnerClausePreview.open)partnerClausePreview.open=false;
 });
@@ -420,6 +421,7 @@ async function currentContract(){
   fields.stamp=partnerContractForm.elements.stamp.checked;
   if(fields.stamp&&!pfa.stamp)throw Error('Încarcă semnătura și ștampila din „Date PFA și antet”.');
   if(hasSignature&&!partnerContractForm.elements.signatureAccepted.checked)throw Error('Confirmă că promotorul dorește aplicarea desenului.');
+  fields.receiptAccepted=hasSignature&&partnerContractForm.elements.receiptAccepted.checked;
   fields.signature=hasSignature?await partnerUpload(await new Promise(resolve=>signaturePad.toBlob(resolve,'image/png'))):'';
   if(editingPC){
     editValues(fields);
